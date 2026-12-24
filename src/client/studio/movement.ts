@@ -18,7 +18,7 @@ export class Player {
       this.grounded = false;
     }
   }
-  step(dx: number, dz: number, dt: number) {
+  step(dx: number, dz: number, dt: number, obstacles = platforms) {
     const radius = 0.32;
     const overlaps = (p: (typeof platforms)[number]) =>
       Math.abs(this.x - p.x) < p.w / 2 + radius &&
@@ -30,9 +30,9 @@ export class Player {
         -bound,
         Math.min(bound, prev + (axis === "x" ? dx : dz) * dt),
       );
-      if (platforms.some((p) => p.h > this.y && overlaps(p))) this[axis] = prev;
+      if (obstacles.some((p) => p.h > this.y && overlaps(p))) this[axis] = prev;
     }
-    const floor = platforms.reduce(
+    const floor = obstacles.reduce(
       (h, p) => (overlaps(p) ? Math.max(h, p.h) : h),
       0,
     );
