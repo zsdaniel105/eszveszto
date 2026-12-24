@@ -3,7 +3,9 @@ import { fun } from "./fun";
 import { createDesk } from "./desk";
 import * as T from "three";
 import { Player } from "./movement";
-import { world, obstacles, seat } from "./world";
+import { seat } from "./club";
+import { CODE_PATTERN } from "../../shared/game";
+import { world, obstacles } from "./world";
 import { match } from "./match";
 import {
   CHARACTERS,
@@ -105,7 +107,7 @@ function send(a: Action) {
   link?.send(a).catch((e) => warn(e.message));
 }
 const social = fun(scene, player, camera, warn, () => audio);
-const desk = createDesk();
+const desk = createDesk(scene);
 const overlay = foreground();
 const aimCamera = new T.OrthographicCamera(-7, 7, 5, -5, 0.1, 30);
 aimCamera.position.set(0, 2.16, 6);
@@ -114,6 +116,11 @@ const cursor = new T.Vector2(-100, -100);
 canvas.addEventListener("pointermove", (e) => cursor.set(e.clientX, e.clientY));
 canvas.addEventListener("pointerleave", () => cursor.set(-100, -100));
 canvas.addEventListener("click", (e) => {
+  if (room?.phase === "question" && gamePanel.physical()) {
+    const index = desk.pick(camera, e.clientX, e.clientY);
+    if (index >= 0) gamePanel.controls[index]?.click();
+    return;
+  }
   if (
     room?.phase === "sabotage-selection" &&
     gamePanel.choices.length &&
@@ -186,7 +193,46 @@ try {
 } catch {
   saved = undefined;
 }
-resume.hidden = !saved;
+const tools = document.createElement("div");
+tools.id = "invite";
+tools.hidden = true;
+tools.innerHTML = `<strong></strong><div><button>Kód másolása</button><button>Meghívólink</button></div><small></small><input readonly hidden aria-label="Másolható meghívó">`;
+menu.insertBefore(tools, start);
+const invitation = new URLSearchParams(location.search)
+  .get("room")
+  ?.trim()
+  .toUpperCase();
+if (invitation && CODE_PATTERN.test(invitation)) {
+  input("code").value = invitation;
+  join.textContent = "Csatlakozás · " + invitation;
+  input("code").oninput = () => (join.textContent = "Szoba nyitása / belépés");
+}
+const feedback = tools.querySelector("small")!;
+const fallback = tools.querySelector("input")!;
+async function copyRoom(url: boolean) {
+  if (!room || room.game) return;
+  const value = url
+    ? new URL("/3d?room=" + room.code, location.origin).href
+    : room.code;
+  fallback.hidden = true;
+  try {
+    await navigator.clipboard.writeText(value);
+    feedback.textContent = url ? "Meghívólink másolva ✓" : "Szobakód másolva ✓";
+    if (active) warn(feedback.textContent);
+  } catch {
+    if (active) document.exitPointerLock();
+    fallback.value = value;
+    fallback.hidden = false;
+    fallback.focus();
+    fallback.select();
+    feedback.textContent = "A kijelölt szöveget Ctrl+C-vel másolhatod.";
+  }
+}
+tools
+  .querySelectorAll("button")
+  .forEach((b, i) => (b.onclick = () => copyRoom(i === 1)));
+
+resume.hidden = !saved || !!(invitation && invitation !== saved.code);
 function cue() {
   if (!audio || social.muted()) return;
   const context = audio;
@@ -214,6 +260,7 @@ function connect(session: Session) {
         setup.hidden = false;
         start.hidden = true;
         room = undefined;
+        tools.hidden = true;
         document.exitPointerLock();
         menu.hidden = false;
         document.querySelector<HTMLElement>("#console")!.hidden = true;
@@ -241,6 +288,18 @@ function connect(session: Session) {
         Object.assign(player, new Player());
         camera.rotation.set(0, 0, 0);
         cancelAnimationFrame(frame);
+      }
+      tools.hidden = !!next.game;
+      tools.querySelector("strong")!.textContent =
+        next.code +
+        "   ·   " +
+        next.players.filter((p) => p.ready && p.connected).length +
+        "/" +
+        next.players.length +
+        " kész";
+      if (first || room?.game) {
+        feedback.textContent = "C · kód   L · meghívólink";
+        fallback.hidden = true;
       }
       room = next;
       id = who;
@@ -408,8 +467,8 @@ function sync() {
   const p = r.players.find((p) => p.id === id);
   if (r.game) {
     const station = seat(r, id);
-    camera.position.set(station.x, 1.85, station.z);
-    camera.rotation.set(0.07 + tilt, station.yaw + look, 0);
+    camera.position.set(station.x, 1.67, station.z);
+    camera.rotation.set(-0.183 + tilt, station.yaw + look, 0);
     const impact = now - r.game.startedAt;
     if (
       r.phase === "question" &&
@@ -421,8 +480,7 @@ function sync() {
       camera.rotation.x += Math.sin(impact * 0.041) * 0.044 * fade;
       camera.rotation.z = Math.sin(impact * 0.017) * 0.089 * fade;
     }
-    if (hud.textContent !== "Jobb egér · körbenézés   R · gesztusok")
-      hud.textContent = "Jobb egér · körbenézés   R · gesztusok";
+    if (hud.textContent) hud.textContent = "";
     return true;
   }
   const hint = {
@@ -434,6 +492,11 @@ function sync() {
   const text =
     (p ? CHARACTERS.find((c) => c.id === p.character)?.name + " · " : "") +
     r.code +
+    " · " +
+    r.players.filter((p) => p.ready && p.connected).length +
+    "/" +
+    r.players.length +
+    " kész" +
     " · " +
     r.settings.questionCount +
     " kérdés · " +
@@ -449,7 +512,7 @@ function sync() {
         " mp · "
       : "") +
     (social.hint() || hint) +
-    "  ·  R gesztusok  ·  M hang";
+    "\nC · Kód másolása   L · Meghívólink   R · Gesztusok   M · Hang";
   if (hud.textContent !== text) hud.textContent = text;
   return false;
 }
@@ -468,13 +531,24 @@ function draw() {
   );
 
   const seated = sync();
+  if (
+    seated &&
+    room?.game &&
+    !gamePanel.aim &&
+    performance.now() - opened >= 850
+  ) {
+    desk.update(
+      seat(room, id),
+      gamePanel.physical() ? gamePanel.controls : [],
+      camera.aspect,
+      camera.fov,
+    );
+  } else desk.hide();
   renderer.render(
     scene,
     gamePanel.aim && room?.phase === "sabotage-selection" ? aimCamera : camera,
   );
   if (seated) {
-    if (room?.game && gamePanel.physical())
-      desk.render(renderer, gamePanel.controls);
     if (room?.game && performance.now() - opened >= 850)
       overlay(renderer, room, id, Date.now() + offset, gamePanel.choices);
     return;
@@ -622,6 +696,16 @@ document.addEventListener("mousemove", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.repeat || (!active && !room?.game)) return;
+  if (
+    !room?.game &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !e.metaKey &&
+    (e.code === "KeyC" || e.code === "KeyL")
+  ) {
+    void copyRoom(e.code === "KeyL");
+    return;
+  }
   if (social.key(e.code) || room?.game) return;
   if (e.code === "KeyE") interact();
   keys.add(e.code);
