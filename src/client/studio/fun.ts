@@ -19,6 +19,7 @@ export function fun(
     step = 0,
     lastPhase = "",
     lastCount = 0,
+    lastTick = "",
     muted = false;
   try {
     if (localStorage.studioStyle != null)
@@ -26,7 +27,13 @@ export function fun(
   } catch {
     // Keep the session outfit when storage is disabled.
   }
-  function tone(hz: number, duration = 0.1, delay = 0, volume = 0.055) {
+  function tone(
+    hz: number,
+    duration = 0.1,
+    delay = 0,
+    volume = 0.055,
+    pan?: number,
+  ) {
     const a = audio();
     if (!a || muted) return;
     const osc = a.createOscillator(),
@@ -36,9 +43,32 @@ export function fun(
     osc.frequency.exponentialRampToValueAtTime(hz * 0.78, t + duration);
     gain.gain.setValueAtTime(volume, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(gain).connect(a.destination);
+    osc.connect(gain);
+    if (pan == null) gain.connect(a.destination);
+    else {
+      const stereo = a.createStereoPanner();
+      stereo.pan.value = pan;
+      gain.connect(stereo).connect(a.destination);
+    }
     osc.start(t);
     osc.stop(t + duration);
+  }
+  const hits = new Map<string, number>();
+  function hit(id: string, x: number, z: number, kind: number) {
+    const now = performance.now();
+    if (now - (hits.get(id) ?? -500) < 180) return;
+    hits.set(id, now);
+    const relative = new T.Vector3(x, 1.4, z)
+      .sub(camera.position)
+      .applyQuaternion(camera.quaternion.clone().invert());
+    const distance = Math.max(1, relative.length());
+    tone(
+      kind === 1 ? 1040 : kind === 2 ? 230 : 135,
+      0.092,
+      0,
+      0.105 / distance,
+      relative.x / distance,
+    );
   }
   const wheel = document.createElement("div");
   wheel.id = "wheel";
@@ -66,7 +96,7 @@ export function fun(
   for (const [label, shift, options] of [
     ["Kalap", 0, ["Nincs", "Sapka", "Cilinder"]],
     ["Haj", 2, ["Kopasz", "Rövid", "Dús"]],
-    ["Szemüveg", 4, ["Nincs", "Napszemüveg"]],
+    ["Szemüveg", 4, ["Nincs", "Kerek keret"]],
     ["Bajusz", 5, ["Nincs", "Van"]],
     ["Felső", 6, ["Türkiz", "Piros", "Sárga", "Lila", "Kék", "Narancs"]],
   ] as const) {
@@ -88,6 +118,15 @@ export function fun(
     row.appendChild(sel);
     mirror.appendChild(row);
   }
+  const randomize = document.createElement("button");
+  randomize.textContent = "Lepj meg!";
+  randomize.onclick = () => {
+    for (const sel of mirror.querySelectorAll("select")) {
+      sel.selectedIndex = Math.floor(Math.random() * sel.options.length);
+      sel.dispatchEvent(new Event("change"));
+    }
+  };
+  mirror.appendChild(randomize);
   const done = document.createElement("button");
   done.textContent = "Kész";
   done.onclick = () => mirror.close();
@@ -277,6 +316,13 @@ export function fun(
         items[0].mesh.visible = true;
         held = 0;
       }
+      if (
+        r.phase === "question" &&
+        r.game?.sharedAttacks.some((a) => a.outcome === "applied")
+      ) {
+        tone(103, 0.34, 0, 0.08);
+        tone(66, 0.32, 0.08);
+      }
       if (r.phase === "results") {
         const good = r.game?.result?.players.find(
           (p) => p.playerId === id,
@@ -292,7 +338,20 @@ export function fun(
     const seconds = Math.ceil(
       ((r.countdown ?? r.game?.deadline ?? 0) - now) / 1000,
     );
-    if (seconds !== lastCount && seconds > 0 && seconds <= 5) tone(720, 0.12);
+    if (seconds !== lastCount && seconds > 0 && seconds <= 5) {
+      tone(720, 0.095);
+    }
+    if (r.game?.deadline && seconds > 0 && seconds <= 3) {
+      const left = r.game.deadline - now;
+      const tick = Math.floor(
+        left / (seconds === 3 ? 500 : seconds === 2 ? 333 : 250),
+      );
+      const key = r.game.phaseId + "/" + seconds + "/" + tick;
+      if (lastTick !== key) {
+        lastTick = key;
+        if (seconds === lastCount) tone(875, 0.059, 0, 0.03);
+      }
+    }
     lastCount = seconds;
     if (r.game) return;
     step += pace * dt;
@@ -353,6 +412,7 @@ export function fun(
     mirror,
     wheel,
     tone,
+    hit,
     seat: () => sit,
     clear: () => (event = 0),
     hint: () =>
