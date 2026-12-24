@@ -136,6 +136,16 @@ export function avatar(parent: T.Group, index: number) {
       );
       arm.rotation.x = answered ? 1.45 : g ? 0.96 : 0;
       arm.rotation.z = s * 0.21;
+      // Only generic motions are relayed, never the selected button.
+      if (g && !result && pose?.work) {
+        const wipe = pose.work === 2;
+        arm.position.set(
+          s * 0.32 + (wipe ? 0.19 * Math.sin(t * 2) : 0),
+          1.22 + (wipe ? 0 : 0.38 * bounce),
+          0.5,
+        );
+        arm.rotation.x = wipe ? 1.48 : bounce;
+      }
       if (emote === 1 && s > 0) {
         arm.position.y = 1.61;
         arm.rotation.z = Math.sin(t * 2) * 0.72;
