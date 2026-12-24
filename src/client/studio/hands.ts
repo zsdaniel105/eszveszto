@@ -9,6 +9,48 @@ export function createHands() {
   const key = new T.DirectionalLight(0xffead6, 2);
   key.position.set(-2, 4, 1);
   scene.add(key, new T.HemisphereLight(0xffeeee, 0xb796c4, 1.7));
+  const hands = paws();
+  hands.forEach((mesh) => scene.add(mesh));
+  return (
+    renderer: T.WebGLRenderer,
+    aspect: number,
+    time: number,
+    phase: number,
+    stride: number,
+    vy: number,
+    landing: number,
+  ) => {
+    if (aspect !== lens.aspect) {
+      lens.aspect = aspect;
+      lens.updateProjectionMatrix();
+    }
+    hands.forEach((mesh, index) => {
+      const side = index * 2 - 1;
+      const swing = side * Math.sin(phase) * stride;
+      const size = Math.min(1, aspect * 1.3);
+      mesh.scale.set(side * size, size, size);
+      mesh.position.set(
+        side * Math.min(0.57, aspect * 0.236),
+        -0.283 +
+          0.103 * size +
+          0.006 * Math.sin(time * 2.4) +
+          swing * 0.022 -
+          vy * 0.004 -
+          landing * 0.058,
+        -0.68 + side * Math.cos(phase) * stride * 0.042,
+      );
+      mesh.rotation.set(
+        0.19 + swing * 0.11 + vy * 0.018,
+        side * 0.23,
+        -side * 0.16 + swing * 0.06,
+      );
+    });
+    renderer.clearDepth();
+    renderer.render(scene, lens);
+  };
+}
+
+export function paws() {
   const material = new T.MeshLambertMaterial({ vertexColors: true });
   const parts: T.BufferGeometry[] = [];
   function piece(
@@ -48,47 +90,9 @@ export function createHands() {
   piece(0, -0.028, 0.172, 0.196, 0.167, 0.054, 0.024, "#f5ba60");
   piece(0, -0.035, 0.29, 0.21, 0.19, 0.21, 0.05, "#298487");
   const geometry = mergeGeometries(parts);
-  const hands = [-1, 1].map((side) => {
+  return [-1, 1].map((side) => {
     const mesh = new T.Mesh(geometry, material);
     mesh.scale.x = side;
-    scene.add(mesh);
     return mesh;
   });
-  return (
-    renderer: T.WebGLRenderer,
-    aspect: number,
-    time: number,
-    phase: number,
-    stride: number,
-    vy: number,
-    landing: number,
-  ) => {
-    if (aspect !== lens.aspect) {
-      lens.aspect = aspect;
-      lens.updateProjectionMatrix();
-    }
-    hands.forEach((mesh, index) => {
-      const side = index * 2 - 1;
-      const swing = side * Math.sin(phase) * stride;
-      const size = Math.min(1, aspect * 1.3);
-      mesh.scale.set(side * size, size, size);
-      mesh.position.set(
-        side * Math.min(0.57, aspect * 0.236),
-        -0.283 +
-          0.103 * size +
-          0.006 * Math.sin(time * 2.4) +
-          swing * 0.022 -
-          vy * 0.004 -
-          landing * 0.058,
-        -0.68 + side * Math.cos(phase) * stride * 0.042,
-      );
-      mesh.rotation.set(
-        0.19 + swing * 0.11 + vy * 0.018,
-        side * 0.23,
-        -side * 0.16 + swing * 0.06,
-      );
-    });
-    renderer.clearDepth();
-    renderer.render(scene, lens);
-  };
 }

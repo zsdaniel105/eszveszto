@@ -455,6 +455,8 @@ export class Room extends DurableObject<Env> {
                   yaw,
                   style: bounded(input.style, 383),
                   gesture: bounded(input.gesture, 7),
+                  work:
+                    this.room.phase === "question" ? bounded(input.work, 3) : 0,
                   sit: input.sit === true,
                   event:
                     this.room.phase === "lobby" ? bounded(input.event, 5) : 0,

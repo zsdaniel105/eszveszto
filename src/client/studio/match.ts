@@ -17,12 +17,10 @@ export function match(
   document.body.appendChild(panel);
   let phase = "",
     selected: AbilityId | undefined,
-    fuses = 7,
     lastIce = 0;
   let aim: ((targetId: string) => void) | undefined,
     choices: AbilityId[] = [];
-  let previous = "",
-    patches = 0;
+  let previous = "";
   const hand = document.createElement("div");
   hand.id = "punch";
   document.body.appendChild(hand);
@@ -31,6 +29,7 @@ export function match(
     if (
       !document.getElementById("wheel")?.hidden ||
       panel.hidden ||
+      panel.classList.contains("physical") ||
       e.repeat ||
       e.ctrlKey ||
       e.altKey
@@ -64,13 +63,7 @@ export function match(
     if (phase !== g.phaseId) {
       phase = g.phaseId;
       selected = undefined;
-      fuses = fx?.counts["upside-down"] ? 0 : 7;
-      patches = 0;
     }
-    const elapsed = now - g.startedAt;
-    const stacked = attackCount(fx?.counts ?? {}) > 1;
-    const obscured = elapsed < (stacked ? 4000 : 6200);
-    const powered = fuses === 7 || (stacked && elapsed >= 4000);
     const key = [
       r.phase === "question"
         ? [
@@ -78,13 +71,11 @@ export function match(
             g.myAnswer,
             g.myFinale?.wrongAttempts,
             g.myFinale?.finished,
-            obscured,
           ].join(":")
         : r.revision,
       phase,
       selected,
-      fuses,
-      powered,
+
       view.frameIndex,
       view.locked,
       view.frozen,
@@ -126,6 +117,7 @@ export function match(
     function button(label: string, fn: () => void, slot?: number) {
       const b = document.createElement("button");
       b.textContent = label;
+      if (panel.classList.contains("physical")) b.tabIndex = -1;
       b.onclick = () => {
         press(slot ?? -1);
         if (panel.classList.contains("physical")) {
@@ -200,21 +192,6 @@ export function match(
           line("Válasz rögzítve");
           break;
         }
-        if (!powered) {
-          panel.classList.add("blackout");
-          line("Áramszünet · Kapcsold vissza mindhárom biztosítékot!");
-          for (let i = 0; i < 3; i++) {
-            const on = !!(fuses & (1 << i));
-            const b = button(
-              i + 1 + (on ? " · BE" : " · KI"),
-              () => (fuses |= 1 << i),
-              i,
-            );
-            b.className = on ? "fuse on" : "fuse";
-            b.disabled = on;
-          }
-          break;
-        }
         const tap = () => {
           if (Date.now() - lastIce >= 90) {
             lastIce = Date.now();
@@ -261,63 +238,6 @@ export function match(
               },
             );
         });
-        if (view.frozen) {
-          const taps = g.myIce?.acceptedTaps ?? 0;
-          const ice = line(
-            "Jég · " +
-              taps +
-              " / " +
-              g.myIce?.requiredTaps +
-              "  –  kattints a töréshez!",
-          );
-          ice.className = "iceShell";
-          ice.onclick = () => {
-            press(0);
-            tap();
-          };
-          for (let j = 0; j < taps; j++) {
-            const crack = document.createElement("span");
-            crack.className = "crack";
-            crack.style.transform = "rotate(" + j * 137 + "deg)";
-            ice.appendChild(crack);
-          }
-          break;
-        }
-        if (!obscured) break;
-        const count = (fx?.slimePatches ?? 0) + (fx?.inkPatches ?? 0);
-        for (let i = 0; i < count; i++) {
-          if (patches & (1 << i)) continue;
-          const slime = i < (fx?.slimePatches ?? 0);
-          const blob = line(slime ? "Húzd le!" : "Tinta");
-          blob.className = "blob " + (slime ? "slime" : "ink");
-          blob.style.left = 5 + ((i * 53) % 64) + "%";
-          blob.style.top =
-            (slime ? 12 + (i % 2) * 9 : i % 2 === 0 ? -156 : 20) + "%";
-          blob.style.animationDelay = -elapsed + "ms";
-          blob.style.animationDuration = (stacked ? 4000 : 6200) + "ms";
-          let distance = 0;
-          blob.onpointerdown = (e) => {
-            blob.setPointerCapture(e.pointerId);
-            if (!slime) distance += 55;
-          };
-          blob.onpointermove = (e) => {
-            if (e.buttons) {
-              distance += Math.hypot(e.movementX, e.movementY);
-              blob.style.transform =
-                "scale(" + Math.max(0.22, 1 - distance / 125) + ")";
-            }
-            if (distance > 100) {
-              patches |= 1 << i;
-              blob.remove();
-            }
-          };
-          blob.onpointerup = () => {
-            if (distance > 100) {
-              patches |= 1 << i;
-              blob.remove();
-            }
-          };
-        }
         break;
       }
       case "results":
@@ -356,8 +276,4 @@ export function match(
     },
     physical: () => !panel.hidden && panel.classList.contains("physical"),
   };
-}
-
-function attackCount(counts: Record<string, number>) {
-  return Object.values(counts).reduce((sum, n) => sum + n, 0);
 }

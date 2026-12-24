@@ -104,10 +104,14 @@ function warn(msg: string) {
   timeout = window.setTimeout(() => (toast.textContent = ""), 4000);
 }
 function send(a: Action) {
-  link?.send(a).catch((e) => warn(e.message));
+  if (a.type === "attack" || a.type === "skip-attack") grab();
+  link?.send(a).catch((e) => {
+    if (room?.phase === "sabotage-selection") document.exitPointerLock();
+    warn(e.message);
+  });
 }
 const social = fun(scene, player, camera, warn, () => audio);
-const desk = createDesk(scene);
+const desk = createDesk(scene, social.tone);
 const overlay = foreground();
 const aimCamera = new T.OrthographicCamera(-7, 7, 5, -5, 0.1, 30);
 aimCamera.position.set(0, 2.16, 6);
@@ -115,12 +119,44 @@ aimCamera.lookAt(0, 1.05, -1.4);
 const cursor = new T.Vector2(-100, -100);
 canvas.addEventListener("pointermove", (e) => cursor.set(e.clientX, e.clientY));
 canvas.addEventListener("pointerleave", () => cursor.set(-100, -100));
-canvas.addEventListener("click", (e) => {
-  if (room?.phase === "question" && gamePanel.physical()) {
-    const index = desk.pick(camera, e.clientX, e.clientY);
-    if (index >= 0) gamePanel.controls[index]?.click();
+function grab() {
+  if (active) return;
+  try {
+    canvas.requestPointerLock()?.catch(fail);
+  } catch {
+    fail();
+  }
+}
+function aimDesk() {
+  return desk.top.aim(
+    camera,
+    active ? innerWidth / 2 : cursor.x,
+    active ? innerHeight / 2 : cursor.y,
+  );
+}
+canvas.addEventListener("mousedown", (e) => {
+  if (
+    room?.phase !== "question" ||
+    !gamePanel.physical() ||
+    !social.wheel.hidden
+  )
+    return;
+  if (e.button === 2) {
+    look = tilt = 0;
+    desk.top.release();
     return;
   }
+  if (e.button !== 0) return;
+  cursor.set(e.clientX, e.clientY);
+  if (!aimDesk()) {
+    if (!active) grab();
+    return;
+  }
+  desk.top.down(gamePanel.controls);
+});
+window.addEventListener("mouseup", () => desk.top.release());
+canvas.addEventListener("click", (e) => {
+  if (room?.phase === "question") return;
   if (
     room?.phase === "sabotage-selection" &&
     gamePanel.choices.length &&
@@ -301,6 +337,14 @@ function connect(session: Session) {
         feedback.textContent = "C · kód   L · meghívólink";
         fallback.hidden = true;
       }
+      if (next.phase !== room?.phase) {
+        desk.top.release();
+        if (!["question", "sabotage-reveal"].includes(next.phase)) {
+          look = tilt = 0;
+          if (room?.game && document.pointerLockElement === canvas)
+            document.exitPointerLock();
+        }
+      }
       room = next;
       id = who;
       setup.hidden = true;
@@ -423,6 +467,7 @@ function sync() {
     if (r.game) {
       pose.x = pose.y = pose.z = pose.pitch = pose.yaw = 0;
       pose.event = 0;
+      pose.work = desk.top.motion();
       pose.sit = false;
     }
     const key = JSON.stringify(pose);
@@ -480,7 +525,13 @@ function sync() {
       camera.rotation.x += Math.sin(impact * 0.041) * 0.044 * fade;
       camera.rotation.z = Math.sin(impact * 0.017) * 0.089 * fade;
     }
-    if (hud.textContent) hud.textContent = "";
+    const label =
+      r.phase === "question" && gamePanel.physical()
+        ? [desk.top.hint, active ? "Jobb klikk · középre" : "F · szabad nézet"]
+            .filter(Boolean)
+            .join("   ·   ")
+        : "";
+    if (hud.textContent !== label) hud.textContent = label;
     return true;
   }
   const hint = {
@@ -542,7 +593,13 @@ function draw() {
       gamePanel.physical() ? gamePanel.controls : [],
       camera.aspect,
       camera.fov,
+      gamePanel.physical() ? room.game : null,
+      Date.now() + offset,
     );
+    if (gamePanel.physical()) {
+      aimDesk();
+      desk.top.drag();
+    }
   } else desk.hide();
   renderer.render(
     scene,
@@ -637,6 +694,10 @@ function loop(now: number) {
   frame = requestAnimationFrame(loop);
 }
 function fail() {
+  if (room?.game) {
+    warn("Szabad nézet helyett jobb egérgombbal nézhetsz körbe.");
+    return;
+  }
   error.textContent =
     "Az egér rögzítése sikertelen. Nyisd meg a játékot külön lapon, és próbáld újra.";
 }
@@ -654,6 +715,8 @@ start.onclick = () => {
 document.addEventListener("pointerlockerror", fail);
 document.addEventListener("pointerlockchange", () => {
   active = document.pointerLockElement === canvas;
+  desk.top.release();
+  if (!active && room?.game) look = tilt = 0;
   menu.hidden = active || !!room?.game;
   dot.hidden = !active;
   start.textContent = "Folytatás →";
@@ -671,6 +734,7 @@ window.addEventListener("blur", () => {
   keys.clear();
   vx = vz = 0;
   look = tilt = 0;
+  desk.top.release();
   if (active) document.exitPointerLock();
 });
 camera.rotation.order = "YXZ";
@@ -681,7 +745,9 @@ window.addEventListener("mouseup", (e) => {
   if (e.button === 2) look = tilt = 0;
 });
 document.addEventListener("mousemove", (e) => {
-  if (room?.game && e.buttons === 2) {
+  if (room?.game && (active || e.buttons === 2)) {
+    if (e.buttons === 2 && active) return;
+    if (!social.wheel.hidden) return;
     look -= e.movementX * sensitivity;
     tilt = T.MathUtils.clamp(tilt - e.movementY * sensitivity, -1.1, 1.1);
     return;
@@ -704,6 +770,10 @@ document.addEventListener("keydown", (e) => {
     (e.code === "KeyC" || e.code === "KeyL")
   ) {
     void copyRoom(e.code === "KeyL");
+    return;
+  }
+  if (room?.phase === "question" && e.code === "KeyF") {
+    grab();
     return;
   }
   if (social.key(e.code) || room?.game) return;
