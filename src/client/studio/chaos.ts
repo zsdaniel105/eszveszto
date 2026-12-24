@@ -35,6 +35,9 @@ function prop(kind: AbilityId) {
   const g = new T.Group();
   switch (kind) {
     case "freeze":
+      for (const s of [-1, 1])
+        piece(g, 0xc7faff, s * 0.19, 0.49, 0.05, 0.12, 0.12, 0.12, orb).name =
+          "vapor";
       piece(g, blue, 0, 0, 0, 0.85, 0.85, 0.85).rotation.z = 0.18;
       for (let i = -1; i <= 1; i++)
         piece(g, 0xffffff, 0, 0, 0.46, 0.055, 0.69, 0.05).rotation.z =
@@ -47,6 +50,11 @@ function prop(kind: AbilityId) {
         piece(g, 0xff7351, s * 0.49, 0.35, 0, 0.2, 0.61, 0.59);
       break;
     case "ink":
+      piece(g, 0xdfad79, 0.074, 0.724, 0, 0.064, 0.33, 0.066).rotation.z =
+        -0.47;
+      piece(g, 0xff8725, 0.17, 0.89, 0, 0.154, 0.16, 0.16, orb).name = "spark";
+      piece(g, 0x7242b5, 0.22, -0.28, 0.39, 0.15, 0.26, 0.13, orb).name =
+        "drip";
       piece(g, ink, 0, 0, 0, 1.06, 1.06, 1.06, orb);
       piece(g, 0xb9a5fa, -0.18, 0.21, 0.4, 0.19, 0.13, 0.1, orb);
       piece(g, yellow, 0, 0.51, 0, 0.3, 0.21, 0.3);
@@ -75,6 +83,12 @@ function prop(kind: AbilityId) {
       }
       break;
     case "upside-down":
+      piece(g, 0x214458, 0, 0, -0.19, 0.84, 1, 0.44);
+      for (const s of [-1, 1]) {
+        piece(g, 0xe3b674, s * 0.25, 0.55, -0.18, 0.15, 0.18, 0.18);
+        piece(g, yellow, s * 0.39, 0.77, -0.16, 0.065, 0.24, 0.065).name =
+          "spark";
+      }
       for (let i = -1; i <= 1; i++)
         piece(g, yellow, i * 0.08, i * 0.34, 0, 0.24, 0.56, 0.24).rotation.z =
           i === 0 ? 1.28 : -0.63;
@@ -220,7 +234,7 @@ export function effects(parent: T.Object3D, local = false) {
           0.32 * Math.sin(a),
         );
       else {
-        const radius = splat ? t * 3 : 0.55 + Math.sin(t * 21 + i) * 0.39;
+        const radius = splat ? t * 4.2 : 0.55 + Math.sin(t * 21 + i) * 0.39;
         m.position.set(radius * Math.cos(a), 1.6 + radius * Math.sin(a), 0.53);
       }
     });
