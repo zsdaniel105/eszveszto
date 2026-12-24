@@ -62,6 +62,18 @@ export function avatar(parent: T.Group, index: number) {
     glass: make(s * 0.17, 1.64, 0.438, 0.31, 0.22, 0.08, "#213451"),
     moustache: make(s * 0.093, 1.49, 0.44, 0.21, 0.072, 0.054, ink),
   }));
+  const curls = Array.from({ length: 5 }, (_, i) =>
+    make(
+      0.17 * (i - 2),
+      1.94 - 0.035 * Math.abs(i - 2),
+      0.19,
+      0.28,
+      0.28,
+      0.29,
+      ink,
+    ),
+  );
+  const collar = make(0, 1.19, 0, 0.74, 0.24, 0.68, ink);
   let prevX = 0,
     prevZ = 0,
     walk = 0;
@@ -72,7 +84,8 @@ export function avatar(parent: T.Group, index: number) {
     now: number,
   ) => {
     const style = pose?.style ?? 0;
-    const hat = style % 3;
+    const hat = style & 3;
+    curls.forEach((c) => (c.visible = !!(style & 12) && !hat));
     hair.visible = !!(style & 12);
     hair.scale.y = style & 8 ? 0.66 : 0.4;
     cap.visible = brim.visible = !!hat;
@@ -81,6 +94,7 @@ export function avatar(parent: T.Group, index: number) {
     shirt.material.color.set(
       palette[style >> 6] ?? characterById(p.character).color,
     );
+    collar.material.color.copy(shirt.material.color).multiplyScalar(0.57);
     const result = g?.result?.players.find((a) => a.playerId === p.id);
     const emote = result ? (result.correct ? 4 : 5) : (pose?.gesture ?? 0);
     const t = now * 0.006 + index;
@@ -112,14 +126,15 @@ export function avatar(parent: T.Group, index: number) {
       eye.scale.y = Math.sin(t * 0.32) > 0.994 ? 0.015 : 0.144;
       foot.position.z =
         pose?.sit && !g ? 0.34 : s * Math.sin(t * 2) * walk * 0.21;
-      foot.position.y = jump ? 0.38 : 0.24;
+      foot.position.y = g ? 0.4 : jump ? 0.38 : 0.24;
+      if (g) foot.position.z = 0.33;
       const answered = g?.answeredPlayerIds.includes(p.id);
       arm.position.set(
         s * 0.43,
-        answered ? 1.21 : 0.94,
-        answered ? 0.42 : -foot.position.z,
+        answered ? 1.21 : g ? 1.29 : 0.94,
+        answered ? 0.52 : g ? 0.31 : -foot.position.z,
       );
-      arm.rotation.x = answered ? 1.45 : 0;
+      arm.rotation.x = answered ? 1.45 : g ? 0.96 : 0;
       arm.rotation.z = s * 0.21;
       if (emote === 1 && s > 0) {
         arm.position.y = 1.61;
