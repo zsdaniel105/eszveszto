@@ -113,6 +113,11 @@ export interface Player {
   disconnectedAt: number | null;
 }
 export interface Pose {
+  style?: number;
+  gesture?: number;
+  sit?: boolean;
+  event?: number;
+  pitch?: number;
   x: number;
   y: number;
   z: number;
