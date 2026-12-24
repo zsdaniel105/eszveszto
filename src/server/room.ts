@@ -1,4 +1,4 @@
-import { advanceQuiz } from "./quiz";
+import { initializeQuiz, advanceQuiz } from "./quiz";
 import type { Env } from "./index";
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -37,6 +37,7 @@ interface Attachment {
   openedAt: number;
   lastSeen: number;
   requests: number[];
+  lastPose?: number;
 }
 const HEARTBEAT_TIMEOUT = 65_000;
 // Legacy hibernated attachments contain only playerId. New identities are
@@ -141,13 +142,33 @@ export class Room extends DurableObject<Env> {
         });
     }
   }
+  private countdown(now: number) {
+    const r = this.room;
+    if (!r?.studio) return;
+    const ready =
+      r.phase === "lobby" &&
+      r.players.length >= 2 &&
+      r.players.every((p) => p.ready && p.connected);
+    if (!ready) {
+      r.countdown = null;
+      return;
+    }
+    r.countdown ??= now + 5000;
+    if (now >= r.countdown) {
+      r.countdown = null;
+      initializeQuiz(r, now);
+      r.revision++;
+    }
+  }
   private async persist() {
+    this.countdown(Date.now());
     if (this.room) await this.ctx.storage.put("room", this.room);
     await this.scheduleAlarm();
   }
   private async scheduleAlarm() {
     if (!this.room) return;
     const deadlines = [expiry(this.room)];
+    if (this.room.countdown) deadlines.push(this.room.countdown);
     if (
       this.room.quiz?.deadline !== null &&
       this.room.quiz?.deadline !== undefined
@@ -185,6 +206,7 @@ export class Room extends DurableObject<Env> {
       }
     }
     pruneDisconnected(this.room, now);
+    this.countdown(now);
     advanceQuiz(this.room, now);
     if (now >= expiry(this.room) || !retainRoom(this.room)) {
       for (const ws of this.sockets()) ws.close(4004, "A szoba lejárt.");
@@ -226,7 +248,7 @@ export class Room extends DurableObject<Env> {
               409,
             );
           const role = validateRole(input.role);
-          if (!this.room)
+          if (!this.room) {
             this.room =
               role === "display"
                 ? createDisplayRoom(
@@ -244,6 +266,9 @@ export class Room extends DurableObject<Env> {
                     ),
                     now,
                   );
+            if (input.studio === true && role === "player")
+              this.room.studio = true;
+          }
           const member =
             role === "display"
               ? this.room.display
@@ -285,6 +310,14 @@ export class Room extends DurableObject<Env> {
             validateCredential(input.credential),
           );
           const role = validateRole(input.role);
+          if (
+            path === "/join" &&
+            !!this.room.studio !== (input.studio === true)
+          )
+            throw new RoomError(
+              "MODE",
+              "Használd a szobához tartozó 3D vagy normál belépést.",
+            );
           if (path === "/join" && role !== "player")
             throw new RoomError(
               "PLAYER_ONLY",
@@ -385,6 +418,41 @@ export class Room extends DurableObject<Env> {
         }
         const now = Date.now();
         const a = ws.deserializeAttachment() as Attachment;
+        if (input.type === "pose") {
+          const who = identity(a);
+          if (
+            !who ||
+            who.role !== "player" ||
+            !this.room.studio ||
+            this.room.phase !== "lobby" ||
+            !actor(this.room, who) ||
+            now - (a.lastPose ?? 0) < 120
+          )
+            return;
+          const { x, y, z, yaw } = input;
+          if (
+            typeof x !== "number" ||
+            typeof z !== "number" ||
+            typeof y !== "number" ||
+            typeof yaw !== "number" ||
+            Math.abs(x) > 8 ||
+            Math.abs(z) > 7 ||
+            y < 0 ||
+            y > 4 ||
+            !Number.isFinite(yaw)
+          )
+            return;
+          a.lastPose = now;
+          ws.serializeAttachment(a);
+          for (const peer of this.sockets())
+            if (peer !== ws && identity(peer.deserializeAttachment()))
+              this.send(peer, {
+                type: "pose",
+                id: who.id,
+                pose: { x, y, z, yaw },
+              });
+          return;
+        }
         a.requests = a.requests.filter((t) => now - t < 10_000);
         if (a.requests.length >= 20)
           throw new RoomError(
