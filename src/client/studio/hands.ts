@@ -1,5 +1,5 @@
 import * as T from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { MarchingCubes } from "three/examples/jsm/objects/MarchingCubes.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // Fixed lens keeps the hands in frame independently of world FOV.
@@ -50,49 +50,152 @@ export function createHands() {
   };
 }
 
-export function paws() {
+// Bake the skin once. A smooth union joins palm, wrist and curled digits
+// without visible seams. The lobby and desk share this same static mesh.
+function makeHands() {
   const material = new T.MeshLambertMaterial({ vertexColors: true });
-  const parts: T.BufferGeometry[] = [];
-  function piece(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    r: number,
-    color: string,
-    angle = 0,
-  ) {
-    const g = new RoundedBoxGeometry(w, h, d, 2, r);
-    g.rotateZ(angle).translate(x, y, z);
-    const tint = new T.Color(color);
-    const colors = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
-    g.setAttribute("color", new T.BufferAttribute(colors, 3));
-    parts.push(g);
-  }
-  const skin = "#ff9763";
-  piece(0, 0, 0, 0.214, 0.17, 0.21, 0.076, skin);
-  for (let i = -1; i <= 1; i++)
-    piece(
-      i * 0.064,
-      0.044,
-      -0.061,
-      0.082,
-      0.124 - i * 0.009,
-      0.127,
-      0.04,
-      skin,
+  const field = new MarchingCubes(44, material, false, false, 26000);
+  field.isolation = 0;
+  const shapes = [
+    // center, radii, blend width
+    [0, 0, 0, 0.102, 0.067, 0.112, 0.012],
+    [0, -0.009, 0.105, 0.069, 0.052, 0.104, 0.022],
+    [-0.071, 0.009, 0.024, 0.054, 0.047, 0.077, 0.017],
+    [-0.111, 0.012, -0.016, 0.036, 0.037, 0.067, 0.013],
+    [-0.122, 0.02, -0.061, 0.034, 0.034, 0.047, 0.012],
+  ];
+  for (let i = -1; i <= 1; i++) {
+    const z = -0.093 + i * 0.008;
+    shapes.push(
+      [i * 0.064, 0.026, z, 0.037, 0.046, 0.071, 0.011],
+      [i * 0.064, -0.011, z - 0.032, 0.036, 0.044, 0.037, 0.008],
     );
-  piece(-0.101, 0.036, 0.006, 0.09, 0.146, 0.11, 0.044, skin, 0.48);
-  piece(0, -0.022, 0.113, 0.15, 0.13, 0.12, 0.044, skin);
-  piece(0, -0.028, 0.172, 0.196, 0.167, 0.054, 0.024, "#f5ba60");
-  piece(0, -0.035, 0.29, 0.21, 0.19, 0.21, 0.05, "#298487");
-  const geometry = mergeGeometries(parts);
+  }
+  const step = 0.44 / field.size;
+  for (let k = 0; k < field.size; k++)
+    for (let j = 0; j < field.size; j++)
+      for (let i = 0; i < field.size; i++) {
+        const x = (i - field.halfsize) * step,
+          y = (j - field.halfsize) * step,
+          z = (k - field.halfsize) * step;
+        let d = 1;
+        for (const [cx, cy, cz, rx, ry, rz, s] of shapes) {
+          const delta =
+            (Math.sqrt(
+              ((x - cx) / rx) ** 2 +
+                ((y - cy) / ry) ** 2 +
+                ((z - cz) / rz) ** 2,
+            ) -
+              1) *
+            Math.min(rx, ry, rz);
+          const blend = Math.max(0, s - Math.abs(delta - d));
+          d = Math.min(d, delta) - (blend * blend) / (4 * s);
+        }
+        field.setCell(i, j, k, -d);
+      }
+  field.update();
+  const hand = new T.BufferGeometry();
+  hand.setAttribute(
+    "position",
+    new T.BufferAttribute(field.positionArray.slice(0, field.count * 3), 3),
+  );
+  hand.setAttribute(
+    "normal",
+    new T.BufferAttribute(field.normalArray.slice(0, field.count * 3), 3),
+  );
+  hand.scale(0.22, 0.22, 0.22);
+  hand.normalizeNormals();
+  field.geometry.dispose();
+  const pieces: T.BufferGeometry[] = [];
+  function tint(shape: T.BufferGeometry, color: number, skin = false) {
+    const mesh = shape.index ? shape.toNonIndexed() : shape;
+    mesh.deleteAttribute("uv");
+    const p = mesh.attributes.position,
+      data = new Float32Array(3 * p.count),
+      base = new T.Color(color),
+      pink = new T.Color(0xff9479),
+      c = new T.Color();
+    for (let i = 0; i < p.count; i++) {
+      c.copy(base);
+      if (skin)
+        c.lerp(pink, 0.66 * T.MathUtils.smoothstep(-p.getZ(i), 0.05, 0.162));
+      c.multiplyScalar(0.88 + 0.12 * mesh.attributes.normal.getY(i)).toArray(
+        data,
+        i * 3,
+      );
+    }
+    mesh.setAttribute("color", new T.BufferAttribute(data, 3));
+    pieces.push(mesh);
+  }
+  tint(hand, 0xffbb8a, true);
+  function band(points: number[][], color: number) {
+    const form = new T.LatheGeometry(
+      points.map(([z, r]) => new T.Vector2(r, z)),
+      32,
+    );
+    tint(
+      form
+        .rotateX(Math.PI / 2)
+        .scale(1, 0.89, 1)
+        .translate(0, -0.012, 0),
+      color,
+    );
+  }
+  band(
+    [
+      [0.12, 0.053],
+      [0.123, 0.071],
+      [0.137, 0.086],
+      [0.156, 0.089],
+      [0.174, 0.084],
+      [0.176, 0.058],
+    ],
+    0xffbf62,
+  );
+  band(
+    [
+      [0.16, 0.059],
+      [0.166, 0.086],
+      [0.18, 0.101],
+      [0.205, 0.104],
+      [0.238, 0.098],
+      [0.36, 0.112],
+      [0.43, 0.114],
+    ],
+    0x267f82,
+  );
+  band(
+    [
+      [0.194, 0.103],
+      [0.196, 0.105],
+      [0.207, 0.105],
+      [0.21, 0.103],
+    ],
+    0x78ccba,
+  );
+  band(
+    [
+      [0.216, 0.101],
+      [0.22, 0.104],
+      [0.223, 0.102],
+    ],
+    0x123e50,
+  );
+  const snap = new T.CylinderGeometry(0.019, 0.021, 0.01, 16).translate(
+    0,
+    0.081,
+    0.25,
+  );
+  tint(snap, 0xffcd78);
+  const geometry = mergeGeometries(pieces);
+  return new T.Mesh(geometry, material);
+}
+let prototypeHand: ReturnType<typeof makeHands> | undefined;
+export function paws() {
+  const source = (prototypeHand ??= makeHands());
   return [-1, 1].map((side) => {
-    const mesh = new T.Mesh(geometry, material);
-    mesh.scale.x = side;
-    return mesh;
+    const hand = source.clone();
+    hand.scale.x = side;
+    return hand;
   });
 }
