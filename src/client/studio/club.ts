@@ -1,0 +1,267 @@
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { PublicRoom } from "../../shared/game";
+
+const quarter = Math.PI / 2;
+export function seat(room: PublicRoom, id: string) {
+  const index = Math.max(
+    0,
+    room.players.findIndex((p) => p.id === id),
+  );
+  const side = [0, 1, 3, 2][index % 4];
+  const paired = index >= 4 || room.players.length > index + 4;
+  const yaw = side * quarter + (paired ? (index >= 4 ? 0.28 : -0.28) : 0);
+  return { x: 4.55 * Math.sin(yaw), z: 4.55 * Math.cos(yaw), yaw };
+}
+
+export function buildClub(stage: T.Group) {
+  // Bake the static decor into two batches. No dynamic shadow maps.
+  const batches: T.BufferGeometry[][] = [[], []];
+  const pivot = new T.Object3D();
+  function paint(
+    shape: T.BufferGeometry,
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    lit = false,
+    tilt = 0,
+  ) {
+    const g = shape.index ? shape.toNonIndexed() : shape;
+    g.rotateZ(tilt).translate(x, y, z);
+    pivot.updateMatrix();
+    g.applyMatrix4(pivot.matrix);
+    const c = new T.Color(color),
+      pos = g.attributes.position;
+    const data = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const light = lit ? 1 : 0.76 + 0.22 * Math.min(1, pos.getY(i) / 2);
+      data.set([c.r * light, c.g * light, c.b * light], i * 3);
+    }
+    g.setAttribute("color", new T.BufferAttribute(data, 3));
+    batches[Number(lit)].push(g);
+  }
+  function box(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: number,
+    round = 0,
+    lit = false,
+  ) {
+    paint(
+      round
+        ? new RoundedBoxGeometry(w, h, d, 1, round)
+        : new T.BoxGeometry(w, h, d),
+      x,
+      y,
+      z,
+      c,
+      lit,
+    );
+  }
+  function disc(
+    y: number,
+    r: number,
+    h: number,
+    c: number,
+    lit = false,
+    z = 0,
+  ) {
+    paint(new T.CylinderGeometry(r, r, h, 48), 0, y, z, c, lit);
+  }
+  const cream = 0xffdcab,
+    wood = 0xac6342;
+  disc(-0.05, 8.4, 0.1, 0x836961);
+  disc(0.012, 3.18, 0.02, 0xe09b63);
+  disc(0.025, 3.12, 0.015, 0x953e50);
+  disc(0.045, 2.22, 0.03, 0x582637);
+  disc(0.18, 2.05, 0.3, 0x315056);
+  disc(0.34, 1.98, 0.04, cream);
+  disc(5.95, 8.5, 0.1, 0x392635);
+  disc(5.78, 3.6, 0.22, 0x633747);
+  disc(5.65, 3.39, 0.06, cream, true);
+  disc(5.59, 3.29, 0.07, 0x392534);
+  disc(5.47, 1.65, 0.16, 0xffe0b0, true);
+  for (let i = 0; i < 32; i++) {
+    pivot.rotation.y = (i * Math.PI) / 16;
+    box(0, 2.96, -8.03, 1.61, 6, 0.22, 0x483044, 0.045);
+    box(0, 0.55, -7.86, 1.59, 1.1, 0.16, wood);
+    box(0, 5.54, -7.87, 1.6, 0.12, 0.15, cream, 0, true);
+    if (i % 4 === 0)
+      for (let j = -3; j <= 3; j++)
+        box(j * 0.19, 2.87, -7.78, 0.12, 5.52, 0.21, wood, 0.035);
+    if (i % 4 === 2)
+      box(0, 3.22, -7.78, 0.092, 2.4, 0.09, 0x98ecdc, 0.04, true);
+  }
+  for (let i = 0; i < 4; i++) {
+    pivot.rotation.y = quarter * i + 0.76;
+    box(0, 0.29, -6.78, 3.74, 0.52, 1.35, 0x713044, 0.2);
+    box(0, 0.91, -7.22, 3.78, 1.23, 0.54, 0xa64756, 0.23);
+    for (let k = -1; k <= 1; k++)
+      box(k * 1.18, 0.62, -6.61, 1.16, 0.33, 1.06, 0xb85a5f, 0.14);
+    box(-1, 0.99, -6.83, 0.74, 0.56, 0.26, 0xffac4e, 0.12);
+    box(1, 0.99, -6.83, 0.74, 0.56, 0.26, 0x317c76, 0.12);
+    pivot.rotation.y += 0.38;
+    disc(0.36, 0.39, 0.72, 0x204853, false, -6.68);
+    disc(0.76, 0.53, 0.09, wood, false, -6.68);
+    disc(0.95, 0.065, 0.36, cream, false, -6.68);
+    paint(
+      new T.CylinderGeometry(0.17, 0.33, 0.33, 18),
+      0,
+      1.22,
+      -6.68,
+      cream,
+      true,
+    );
+    pivot.rotation.y -= 0.78;
+    disc(0.42, 0.38, 0.84, cream, false, -6.9);
+    for (let j = -2; j <= 2; j++)
+      paint(
+        new T.SphereGeometry(1, 8, 6).scale(0.18, 0.69, 0.15),
+        j * 0.19,
+        1.26,
+        -6.9 + 0.08 * Math.cos(j),
+        j % 2 ? 0x527746 : 0x49804d,
+        false,
+        -j * 0.38,
+      );
+  }
+  pivot.rotation.y = 0;
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) box(x, 0.49, z, 0.29, 0.34, 0.29, cream, 0.1);
+  const display = new T.Group();
+  stage.add(display);
+  const shell = new T.Mesh(
+    new RoundedBoxGeometry(2.68, 2.06, 2.68, 3, 0.26),
+    new T.MeshLambertMaterial({ color: 0xffdeb8 }),
+  );
+  display.add(shell);
+  display.position.y = 1.595;
+  for (const [i, list] of batches.entries())
+    stage.add(
+      new T.Mesh(
+        mergeGeometries(list),
+        i
+          ? new T.MeshBasicMaterial({ vertexColors: true })
+          : new T.MeshLambertMaterial({ vertexColors: true }),
+      ),
+    );
+  const shadow = document.createElement("canvas");
+  shadow.width = shadow.height = 128;
+  const brush = shadow.getContext("2d")!,
+    fade = brush.createRadialGradient(64, 64, 1, 64, 64, 64);
+  fade.addColorStop(0, "#180e23ab");
+  fade.addColorStop(0.54, "#170a205b");
+  fade.addColorStop(1, "#170a2000");
+  brush.fillStyle = fade;
+  brush.fillRect(0, 0, 128, 128);
+  const footprint = new T.PlaneGeometry(3.35, 3.35);
+  const shade = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(shadow),
+    transparent: true,
+    depthWrite: false,
+  });
+  const shadows = Array.from({ length: 8 }, () => {
+    const m = new T.Mesh(footprint, shade);
+    m.rotation.x = -quarter;
+    stage.add(m);
+    return m;
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = 1152;
+  canvas.height = 960;
+  const ctx = canvas.getContext("2d")!,
+    map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mat = new T.MeshBasicMaterial({ map, alphaTest: 0.45 });
+  const panel = new T.PlaneGeometry(2.39, 1.81);
+  for (let i = 0; i < 4; i++) {
+    const face = new T.Mesh(panel, mat);
+    face.rotation.y = i * quarter;
+    face.translateZ(1.344);
+    display.add(face);
+  }
+  let last = "",
+    seating = "";
+  return (r: PublicRoom, now: number, aiming: boolean) => {
+    const g = r.game;
+    display.visible = !!g && !aiming;
+    const layout = r.players.map((p) => p.id).join("/" + Number(aiming));
+    if (layout !== seating) {
+      seating = layout;
+      shadows.forEach((m, i) => {
+        const p = r.players[i];
+        m.visible = !!p && !aiming;
+        if (p) {
+          const { x, z } = seat(r, p.id);
+          m.position.set(0.9 * x, 0.029, 0.9 * z);
+        }
+      });
+    }
+    if (!g || aiming) return;
+    const sec = g.deadline
+      ? Math.max(0, Math.ceil((g.deadline - now) / 1000))
+      : 0;
+    const age = Math.max(0, now - g.startedAt);
+    display.position.y =
+      1.595 + (age < 400 ? 0.075 * Math.sin((age * Math.PI) / 400) : 0);
+    const key = g.phaseId + "/" + sec;
+    if (last === key) return;
+    last = key;
+    const prompt =
+      g.question?.prompt ??
+      ({
+        "category-vote": "Melyik témát válasszuk?",
+        "sabotage-selection": "Kit szívatsz meg?",
+        "sabotage-reveal": "Vigyázz!",
+        "final-results": "Végeredmény",
+        leaderboard: "Állás",
+        finale: "Döntő",
+      }[r.phase as string] ||
+        "Észvesztő");
+    ctx.clearRect(0, 0, 1152, 960);
+    ctx.beginPath();
+    ctx.roundRect(0, 0, 1152, 960, 88);
+    ctx.fillStyle = "#181d34";
+    ctx.fill();
+    ctx.textBaseline = "alphabetic";
+    ctx.font = "bold 59px sans-serif";
+    ctx.fillStyle = "#91e9d8";
+    ctx.textAlign = "left";
+    ctx.fillText(g.round + " / " + g.totalQuestions, 72, 118);
+    ctx.textAlign = "right";
+    ctx.fillStyle = sec <= 4 ? "#ffac73" : "#ffe4bb";
+    ctx.fillText(g.deadline ? sec + " mp" : "ÉSZVESZTŐ", 1080, 118);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff5df";
+    let lines: string[] = [],
+      size = 100;
+    for (; size >= 32; size -= 4) {
+      ctx.font = "bold " + size + "px sans-serif";
+      lines = [""];
+      for (const word of prompt.split(/\s+/)) {
+        const line = lines.at(-1)!;
+        if (line && ctx.measureText(line + " " + word).width > 1010)
+          lines.push(word);
+        else lines[lines.length - 1] = (line + " " + word).trim();
+      }
+      if (lines.length * size * 1.21 < 690) break;
+    }
+    lines.forEach((line, i) =>
+      ctx.fillText(
+        line,
+        576,
+        533 + (i - (lines.length - 1) / 2) * size * 1.2,
+        1010,
+      ),
+    );
+    map.needsUpdate = true;
+  };
+}

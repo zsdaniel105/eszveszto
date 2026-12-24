@@ -1,3 +1,5 @@
+import { buildClub, seat } from "./club";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { effects } from "./chaos";
 import { avatar } from "./avatar";
 import * as T from "three";
@@ -101,7 +103,7 @@ export function world() {
   key.position.set(4, 7, 4);
   scene.add(key);
   stage.visible = false;
-  scene.add(floor([]));
+  lobby.add(floor([]));
   const box = (
     ...args: Parameters<typeof part> extends [unknown, ...infer P] ? P : never
   ) => part(fixed, ...args);
@@ -126,7 +128,7 @@ export function world() {
       );
   }
   box(0, 4.75, -7, 4, 2.5, 0.2, dark);
-  sign(scene, 0, 4.8, -6.49, 5.7, 1.1)("ÉSZVESZTŐ");
+  sign(lobby, 0, 4.8, -6.49, 5.7, 1.1)("ÉSZVESZTŐ");
   const ready = sign(lobby, 0, 3.85, -6.53, 3, 0.54);
   scene.background = new T.Color("#ffdf94");
   const doors = [-1, 1].map((s) => {
@@ -189,13 +191,11 @@ export function world() {
         batch.setMatrixAt(i, o.matrixWorld);
         batch.setColorAt(i, o.material.color);
       });
-      if (list.length) target.add(batch);
+      if (list.length) lobby.add(batch);
     }
-  const mount = new T.Group();
-  stage.add(mount);
-  const screen = sign(mount, 0, 0, 0, 8.5, 1.86);
-  const backdrop = part(stage, 0, 2, -6.6, 5, 5, 0.05, dark);
-  backdrop.position.y = 2.5;
+  const screen = buildClub(stage);
+  const counterShape = new RoundedBoxGeometry(1.68, 1.08, 0.83, 2, 0.13);
+  const counterMaterial = new T.MeshLambertMaterial({ color: 0x24736f });
   const poses = new Map<string, Pose>();
   const slots = Array.from({ length: 8 }, (_, i) => {
     const group = new T.Group(),
@@ -204,7 +204,15 @@ export function world() {
     scene.add(group);
     group.add(desk, body);
     const animate = avatar(body, i);
-    part(desk, 0, 0.55, 0.45, 1.61, 1.1, 0.76, teal);
+    const counter = new T.Mesh(counterShape, counterMaterial);
+    counter.position.set(0, 0.55, 0.74);
+    desk.add(counter);
+    const chair = new T.Group();
+    group.add(chair);
+    part(chair, 0, 0.28, 0, 0.21, 0.56, 0.21, dark);
+    part(chair, 0, 0.54, 0, 1.05, 0.26, 0.94, red, true);
+    part(chair, 0, 0.92, -0.38, 1.05, 1, 0.28, red, true);
+
     for (let k = 0; k < 4; k++)
       part(desk, (k - 1.5) * 0.35, 1.12, 0.64, 0.3, 0.13, 0.32, gold);
     const tag = new T.Group();
@@ -219,7 +227,7 @@ export function world() {
     halo.scale.y = 1.2;
     group.add(halo);
     group.visible = false;
-    return { tag, group, animate, body, desk, label, halo, effect };
+    return { chair, tag, group, animate, body, desk, label, halo, effect };
   });
   return {
     scene,
@@ -247,6 +255,9 @@ export function world() {
     },
 
     idle() {
+      lobby.visible = true;
+      stage.visible = false;
+      slots.forEach((s) => (s.group.visible = false));
       doors.forEach((d, i) => (d.position.x = i ? 1 : -1));
       ready("READY");
     },
@@ -275,38 +286,18 @@ export function world() {
               "/" +
               r.players.length,
       );
-      if (g) {
-        // Face the same private projection toward each seat, avoiding side-wall clipping.
-        const view = seat(r, id);
-        const distance = Math.min(
-          8.2,
-          (view.z + 6.25) /
-            (Math.cos(view.yaw) + 0.52 * Math.abs(Math.sin(view.yaw))),
-        );
-        mount.scale.setScalar(distance / 8.2);
-        mount.rotation.y = view.yaw;
-        mount.position.set(
-          view.x - distance * Math.sin(view.yaw),
-          1.85 + distance * 0.217,
-          view.z - distance * Math.cos(view.yaw),
-        );
-      }
-      mount.visible = !aiming;
-      if (g)
-        screen(
-          g.question?.prompt ??
-            (r.phase === "category-vote" ? "KATEGÓRIA" : "ÉSZVESZTŐ"),
-        );
+      screen(r, now, aiming);
       slots.forEach(
-        ({ tag, group, animate, desk, body, label, halo, effect }, i) => {
+        (
+          { chair, tag, group, animate, desk, body, label, halo, effect },
+          i,
+        ) => {
           const p = r.players[i];
           group.visible = !!p && p.id !== id && p.connected;
           if (!group.visible) return;
 
           const rank = g?.ranking.find((a) => a.id === p.id);
-          const angle =
-            ((i - (r.players.length - 1) / 2) * Math.PI) /
-            Math.max(2, r.players.length);
+          const station = seat(r, p.id);
           const pose = poses.get(p.id);
           if (aiming) {
             const candidates = r.players.filter(
@@ -320,27 +311,22 @@ export function world() {
               0,
               -1.4,
             );
-          } else if (g)
-            group.position.set(
-              6.8 * Math.sin(angle * 0.86),
-              0,
-              -5.9 + 10.7 * Math.cos(angle * 0.86),
-            );
+          } else if (g) group.position.set(station.x, 0, station.z);
           else
             group.position.lerp(
               new T.Vector3(pose?.x ?? i - 3, pose?.y ?? 0, pose?.z ?? 4),
               0.28,
             );
           group.rotation.y = g
-            ? Math.PI + angle * 0.86
+            ? Math.PI + station.yaw
             : Math.PI + (pose?.yaw ?? 0);
           if (aiming) group.rotation.y = 0;
           halo.visible = aiming && hover === p.id;
-          desk.visible = !!g;
+          chair.visible = desk.visible = !!g;
+          tag.position.y = g && !aiming ? -1.85 : 0;
+          tag.position.z = g && !aiming ? 1.17 : 0;
           animate(p, pose, g, now);
-          tag.rotation.y = aiming
-            ? 0
-            : -group.rotation.y + (g ? seat(r, id).yaw : 0);
+          tag.rotation.y = aiming || g ? 0 : -group.rotation.y;
           label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
           const squash = effect(r, p.id, now);
           body.scale.set(1 + squash * 0.28, 1 - squash * 0.47, 1);
@@ -361,15 +347,4 @@ export function world() {
       );
     },
   };
-}
-
-export function seat(r: PublicRoom, id: string) {
-  const angle =
-    ((r.players.findIndex((p) => p.id === id) - (r.players.length - 1) / 2) *
-      Math.PI *
-      0.86) /
-    Math.max(2, r.players.length);
-  const x = 6.8 * Math.sin(angle),
-    z = -5.9 + 10.7 * Math.cos(angle);
-  return { x, z, yaw: Math.atan2(x, z + 6.39) };
 }

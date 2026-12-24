@@ -438,3 +438,41 @@ dialog::backdrop {
 #event13:empty {
   display: none;
 }
+#invite {
+  border-radius: 12px;
+  padding: 12px;
+  background: #274449;
+}
+#invite > div {
+  display: flex;
+  gap: 8px;
+}
+#invite button {
+  padding: 10px;
+  font-size: 14px;
+}
+#invite input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  user-select: text;
+}
+#console.physical {
+  pointer-events: none;
+}
+#console.physical .iceShell,
+#console.physical .blob {
+  pointer-events: auto;
+}
+#console.physical > div:first-child {
+  top: calc(-69vh + 12px);
+  bottom: auto;
+  left: calc(-7vw + 12px);
+  width: auto;
+  padding: 4px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+#console.physical time {
+  display: none;
+}
