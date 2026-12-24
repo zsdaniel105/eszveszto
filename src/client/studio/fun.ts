@@ -1,0 +1,350 @@
+import * as T from "three";
+import type { Pose, PublicRoom } from "../../shared/game";
+import { gestures, palette } from "./avatar";
+import type { Player } from "./movement";
+
+export function fun(
+  scene: T.Scene,
+  player: Player,
+  camera: T.Camera,
+  warn: (s: string) => void,
+  audio: () => AudioContext | undefined,
+) {
+  let held = 0,
+    event = 0,
+    gesture = 0,
+    until = 0,
+    sit = false,
+    style = 0,
+    step = 0,
+    lastPhase = "",
+    lastCount = 0,
+    muted = false;
+  try {
+    style = Number(localStorage.studioStyle) || 0;
+  } catch {
+    style = 0;
+  }
+  function tone(hz: number, duration = 0.1, delay = 0, volume = 0.055) {
+    const a = audio();
+    if (!a || muted) return;
+    const osc = a.createOscillator(),
+      gain = a.createGain(),
+      t = a.currentTime + delay;
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.exponentialRampToValueAtTime(hz * 0.78, t + duration);
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(gain).connect(a.destination);
+    osc.start(t);
+    osc.stop(t + duration);
+  }
+  const wheel = document.createElement("div");
+  wheel.id = "wheel";
+  wheel.hidden = true;
+  document.body.appendChild(wheel);
+  function choose(i: number) {
+    gesture = i;
+    until = performance.now() + 2400;
+    wheel.hidden = true;
+    warn(gestures[i - 1]);
+    tone(550);
+  }
+  gestures.forEach((s, i) => {
+    const b = document.createElement("button");
+    const angle = (i * Math.PI * 2) / 7;
+    b.textContent = i + 1 + " " + s;
+    b.style.left = 50 + 36 * Math.sin(angle) + "%";
+    b.style.top = 50 - 36 * Math.cos(angle) + "%";
+    b.onclick = () => choose(i + 1);
+    wheel.appendChild(b);
+  });
+  const mirror = document.createElement("dialog");
+  document.body.appendChild(mirror);
+  mirror.innerHTML = "<h2>Öltöző</h2>";
+  for (const [label, shift, options] of [
+    ["Kalap", 0, ["Nincs", "Sapka", "Cilinder"]],
+    ["Haj", 2, ["Kopasz", "Rövid", "Dús"]],
+    ["Szemüveg", 4, ["Nincs", "Napszemüveg"]],
+    ["Bajusz", 5, ["Nincs", "Van"]],
+    ["Felső", 6, ["Türkiz", "Piros", "Sárga", "Lila", "Kék", "Narancs"]],
+  ] as const) {
+    const row = document.createElement("label"),
+      sel = document.createElement("select");
+    row.textContent = label;
+    for (const name of options) sel.add(new Option(name));
+    const mask = options.length === 2 ? 1 : options.length === 3 ? 3 : 7;
+    sel.selectedIndex = (style >> shift) & mask;
+    sel.onchange = () => {
+      style = (style & ~(mask << shift)) | (sel.selectedIndex << shift);
+      sel.style.borderColor = palette[style >> 6];
+      try {
+        localStorage.studioStyle = String(style);
+      } catch {
+        warn("A stílus csak erre a partira érvényes.");
+      }
+    };
+    row.appendChild(sel);
+    mirror.appendChild(row);
+  }
+  const done = document.createElement("button");
+  done.textContent = "Kész";
+  done.onclick = () => mirror.close();
+  mirror.appendChild(done);
+  const props = new T.Group();
+  scene.add(props);
+  const bin = new T.Mesh(
+    new T.CylinderGeometry(0.48, 0.37, 0.85, 12, 1, true),
+    new T.MeshLambertMaterial({ color: 0x358e8e, side: T.DoubleSide }),
+  );
+  bin.position.set(3.4, 0.425, -2.6);
+  props.add(bin);
+  const items = Array.from({ length: 10 }, (_, i) => {
+    const ball = i === 0;
+    const mesh = new T.Mesh(
+      ball
+        ? new T.SphereGeometry(0.23, 16, 10)
+        : new T.CylinderGeometry(0.09, 0.09, 0.28, 12),
+      new T.MeshLambertMaterial({ color: ball ? 0xffbb40 : 0xe94056 }),
+    );
+    mesh.visible = ball;
+    mesh.position.set(1, 0.23, 2);
+    props.add(mesh);
+    return { mesh, v: new T.Vector3(), radius: ball ? 0.23 : 0.12 };
+  });
+  let can = 1;
+  function receive(p: Pose) {
+    if (p.event === 1) {
+      tone(1320, 0.7);
+      tone(1760, 0.6, 0.04);
+    }
+    if (p.event === 4) {
+      items[0].mesh.visible = false;
+      window.setTimeout(() => {
+        if (!items[0].mesh.visible && held !== 2) items[0].mesh.visible = true;
+      }, 12000);
+    }
+    if (p.event === 2 || p.event === 3) {
+      const item = items[p.event === 2 ? 0 : can];
+      if (p.event === 3) can = 1 + (can % 9);
+      const pitch = p.pitch ?? 0;
+      item.mesh.visible = true;
+      item.v.set(
+        -Math.sin(p.yaw) * Math.cos(pitch) * 8,
+        3 + Math.sin(pitch) * 8,
+        -Math.cos(p.yaw) * Math.cos(pitch) * 8,
+      );
+      item.mesh.position.set(p.x, p.y + 1.35, p.z);
+      tone(215);
+    }
+  }
+  function near() {
+    if (sit) return "Felállás";
+    if (held) return "Dobás";
+    const d = (x: number, z: number) => Math.hypot(x - player.x, z - player.z);
+    if (d(-4, -1.7) < 1.12) return "Csengő";
+    if (d(7.2, -5) < 1.75) return "Üdítő";
+    if (d(5.4, -5) < 1.7) return "Arcade";
+    if (d(6.7, 0) < 2.3) return "Leülés";
+    const b = items[0].mesh;
+    if (b.visible && d(b.position.x, b.position.z) < 1.35) return "Labda";
+    return "";
+  }
+  let arcade = 0,
+    points = 0;
+  function use() {
+    if (arcade) {
+      const hit =
+        Math.abs(Math.sin((performance.now() - arcade) * 0.004)) < 0.28;
+      points += Number(hit);
+      tone(hit ? 850 : 130);
+      if (!hit) {
+        arcade = 0;
+        warn("Arcade · " + points + " pont");
+      }
+      return true;
+    }
+    switch (near()) {
+      case "Csengő":
+        event = 1;
+        receive({ x: 0, y: 0, z: 0, yaw: 0, event });
+        break;
+      case "Üdítő":
+        held = 3;
+        tone(730);
+        break;
+      case "Labda":
+        held = 2;
+        event = 4;
+        items[0].mesh.visible = false;
+        break;
+      case "Dobás":
+        event = held;
+        held = 0;
+        receive({ ...pose(), event });
+        break;
+      case "Leülés":
+        sit = true;
+        player.x = 6.62;
+        player.z = Math.max(-1.65, Math.min(1.65, player.z));
+        camera.rotation.y = Math.PI / 2;
+        break;
+      case "Felállás":
+        sit = false;
+        player.x = 5.91;
+        player.z = 1.74;
+        break;
+      case "Arcade":
+        arcade = performance.now();
+        points = 0;
+        break;
+      default:
+        return false;
+    }
+    return true;
+  }
+  function pose(): Pose {
+    return {
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: camera.rotation.y,
+      pitch: camera.rotation.x,
+      style,
+      gesture: performance.now() < until ? gesture : 0,
+      sit,
+      event,
+    };
+  }
+  const carriedMesh = new T.Mesh(
+    items[0].mesh.geometry,
+    items[0].mesh.material,
+  );
+  props.add(carriedMesh);
+  function tick(
+    dt: number,
+    r: PublicRoom,
+    id: string,
+    now: number,
+    pace: number,
+  ) {
+    props.visible = !r.game;
+    if (lastPhase !== r.phase) {
+      lastPhase = r.phase;
+      if (r.game) {
+        if (mirror.open) mirror.close();
+        sit = false;
+        arcade = 0;
+        items[0].mesh.visible = true;
+        held = 0;
+      }
+      if (r.phase === "results") {
+        const good = r.game?.result?.players.find(
+          (p) => p.playerId === id,
+        )?.correct;
+        (good ? [523, 659, 784] : [240, 154]).forEach((f, i) =>
+          tone(f, 0.32, i * 0.12),
+        );
+        for (let i = 0; i < 22; i++)
+          tone(350 + Math.random() * 420, 0.068, Math.random() * 0.85, 0.018);
+      }
+      if (r.phase === "category-vote") tone(102, 0.6);
+    }
+    const seconds = Math.ceil(
+      ((r.countdown ?? r.game?.deadline ?? 0) - now) / 1000,
+    );
+    if (seconds !== lastCount && seconds > 0 && seconds <= 5) tone(720, 0.12);
+    lastCount = seconds;
+    if (r.game) return;
+    step += pace * dt;
+    if (step > 1.75 && player.grounded) {
+      step = 0;
+      tone(96, 0.1);
+    }
+    if (arcade && Math.hypot(player.x - 5.4, player.z + 5) > 2) arcade = 0;
+    carriedMesh.visible = !!held;
+    if (held) {
+      const m = items[held === 2 ? 0 : 1].mesh;
+      carriedMesh.geometry = m.geometry;
+      carriedMesh.material = m.material;
+      carriedMesh.position
+        .set(0.18, -0.13, -0.64)
+        .applyQuaternion(camera.quaternion)
+        .add(camera.position);
+    }
+    for (const { mesh, v, radius } of items) {
+      if (!mesh.visible) continue;
+      const p = mesh.position;
+      if (v.lengthSq() < 0.002 && p.y <= radius) continue;
+      v.y -= 14 * dt;
+      p.addScaledVector(v, dt);
+      if (p.y < 0.88 && v.y < 0 && Math.hypot(p.x - 3.4, p.z + 2.6) < 0.43) {
+        tone(980, 0.4);
+        warn("Kosár!");
+        mesh.visible = radius > 0.2;
+        p.set(1, radius, 2);
+        v.setScalar(0);
+        continue;
+      }
+      for (const axis of ["x", "z"] as const) {
+        const edge = (axis === "x" ? 8 : 7) - radius;
+        if (Math.abs(p[axis]) > edge) {
+          p[axis] = Math.sign(p[axis]) * edge;
+          v[axis] *= -0.68;
+          tone(140);
+        }
+      }
+      if (p.y < radius) {
+        p.y = radius;
+        if (v.y < -1.6) tone(165, 0.1);
+        v.y = Math.abs(v.y) > 1 ? -v.y * (radius > 0.2 ? 0.7 : 0.33) : 0;
+        v.x *= 0.79;
+        v.z *= 0.79;
+      }
+      mesh.rotation.x += v.z * dt;
+    }
+  }
+  return {
+    muted: () => muted,
+    tick,
+    pose,
+    receive,
+    near,
+    use,
+    mirror,
+    wheel,
+    tone,
+    seat: () => sit,
+    clear: () => (event = 0),
+    hint: () =>
+      arcade
+        ? "E · középen! " +
+          points +
+          "   " +
+          "─".repeat(
+            Math.round(
+              10 + 10 * Math.sin((performance.now() - arcade) * 0.004),
+            ),
+          ) +
+          "●"
+        : near()
+          ? "E · " + near()
+          : "",
+    key(code: string) {
+      if (code === "KeyM") {
+        muted = !muted;
+        warn(muted ? "Hang kikapcsolva" : "Hang bekapcsolva");
+        return true;
+      }
+      if (code === "KeyR") {
+        wheel.hidden = !wheel.hidden;
+        return true;
+      }
+      if (!wheel.hidden && /^Digit[1-7]$/.test(code)) {
+        choose(Number(code.at(-1)));
+        return true;
+      }
+      return false;
+    },
+  };
+}
