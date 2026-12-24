@@ -81,3 +81,16 @@ i {
 [role="alert"] {
   max-width: 290px;
 }
+output {
+  white-space: pre-line;
+  max-width: 88vw;
+  font: 13px monospace;
+}
+aside {
+  box-sizing: border-box;
+  max-height: 94vh;
+}
+input[type="range"] {
+  width: 110px;
+  accent-color: #ffbb56;
+}
