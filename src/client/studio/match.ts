@@ -17,8 +17,10 @@ export function match(
   document.body.appendChild(panel);
   let phase = "",
     selected: AbilityId | undefined,
-    power = true,
+    fuses = 7,
     lastIce = 0;
+  let aim: ((targetId: string) => void) | undefined,
+    choices: AbilityId[] = [];
   let previous = "",
     patches = 0;
   const hand = document.createElement("div");
@@ -42,6 +44,9 @@ export function match(
     if (!g) {
       phase = "";
       previous = "";
+      aim = undefined;
+      choices = [];
+      controls.length = 0;
       return;
     }
     const me = g.ranking.find((p) => p.id === id);
@@ -59,14 +64,27 @@ export function match(
     if (phase !== g.phaseId) {
       phase = g.phaseId;
       selected = undefined;
-      power = !fx?.counts["upside-down"];
+      fuses = fx?.counts["upside-down"] ? 0 : 7;
       patches = 0;
     }
+    const elapsed = now - g.startedAt;
+    const stacked = attackCount(fx?.counts ?? {}) > 1;
+    const obscured = elapsed < (stacked ? 4000 : 6200);
+    const powered = fuses === 7 || (stacked && elapsed >= 4000);
     const key = [
-      r.revision,
+      r.phase === "question"
+        ? [
+            g.myIce?.acceptedTaps,
+            g.myAnswer,
+            g.myFinale?.wrongAttempts,
+            g.myFinale?.finished,
+            obscured,
+          ].join(":")
+        : r.revision,
       phase,
       selected,
-      power,
+      fuses,
+      powered,
       view.frameIndex,
       view.locked,
       view.frozen,
@@ -76,7 +94,10 @@ export function match(
       timer.textContent = sec + " mp";
     if (key === previous) return;
     previous = key;
-    panel.classList.remove("physical");
+    aim = undefined;
+    choices = [];
+    panel.classList.remove("physical", "choosing", "blackout", "aiming");
+
     controls.length = 0;
     panel.replaceChildren();
     function line(text: string) {
@@ -146,14 +167,24 @@ export function match(
         }
         if (selected) {
           const abilityId = selected;
-          s?.targets.forEach((t) =>
-            button(t.nickname, () =>
-              send({ ...context, type: "attack", abilityId, targetId: t.id }),
-            ),
-          );
+          panel.classList.add("aiming");
+          aim = (targetId) =>
+            send({ ...context, type: "attack", abilityId, targetId });
+          line("Célozz a játékosra, majd kattints!");
+          s?.targets
+            .filter((t) => t.connected)
+            .forEach((t) =>
+              button(t.nickname, () =>
+                send({ ...context, type: "attack", abilityId, targetId: t.id }),
+              ),
+            );
           button("Vissza", () => (selected = undefined));
         } else {
-          s?.offers.forEach((a) => button(names[a], () => (selected = a)));
+          choices = s?.offers ?? [];
+          panel.classList.add("choosing");
+          choices.forEach((a, i) =>
+            button(i + 1 + " · " + names[a], () => (selected = a), i),
+          );
           button("Kihagyom", () => send({ ...context, type: "skip-attack" }));
         }
         break;
@@ -169,35 +200,27 @@ export function match(
           line("Válasz rögzítve");
           break;
         }
-        if (!power) {
-          button("⚡ Áramszünet · Újraindítás", () => (power = true));
+        if (!powered) {
+          panel.classList.add("blackout");
+          line("Áramszünet · Kapcsold vissza mindhárom biztosítékot!");
+          for (let i = 0; i < 3; i++) {
+            const on = !!(fuses & (1 << i));
+            const b = button(
+              i + 1 + (on ? " · BE" : " · KI"),
+              () => (fuses |= 1 << i),
+              i,
+            );
+            b.className = on ? "fuse on" : "fuse";
+            b.disabled = on;
+          }
           break;
         }
-        if (view.frozen) {
-          button(
-            "Jég! Üsd meg · " +
-              (g.myIce?.acceptedTaps ?? 0) +
-              " / " +
-              g.myIce?.requiredTaps,
-            () => {
-              if (Date.now() - lastIce >= 90) {
-                lastIce = Date.now();
-                send({ ...context, type: "ice-tap" });
-              }
-            },
-            0,
-          ).className = "ice";
-          line(q.options.join("   ·   "));
-          break;
-        }
-        const hit = !!fx?.counts.roulette && now - g.startedAt < 1200;
-        if (hit) {
-          line("Kalapács!");
-          panel.animate(
-            [{ transform: "rotate(3deg)" }, { transform: "rotate(-3deg)" }],
-            { duration: 120, iterations: 8, direction: "alternate" },
-          );
-        }
+        const tap = () => {
+          if (Date.now() - lastIce >= 90) {
+            lastIce = Date.now();
+            send({ ...context, type: "ice-tap" });
+          }
+        };
         panel.classList.add("physical");
         view.order.forEach((optionIndex, i) => {
           const gone = g.myFinale?.eliminatedOptions.includes(optionIndex);
@@ -210,24 +233,57 @@ export function match(
                   "ABCD"[optionIndex] +
                   "   " +
                   q.options[optionIndex],
-            () => send({ ...context, type: "answer", optionIndex }),
+            view.frozen
+              ? tap
+              : () => send({ ...context, type: "answer", optionIndex }),
             i,
           );
-          b.disabled = !!gone || view.locked;
+          b.disabled = !!gone || (view.locked && !view.frozen);
           if (gone) b.style.visibility = "hidden";
           const old =
             view.frameIndex > 1
               ? fx?.frames[view.frameIndex - 2].order.indexOf(optionIndex)
               : optionIndex;
-          if (view.frameIndex && view.locked)
+          if (
+            view.frameIndex &&
+            view.locked &&
+            fx &&
+            now - fx.frames[view.frameIndex - 1].at < 200
+          )
             b.animate(
               [
                 { transform: "translateX(" + ((old ?? i) - i) * 100 + "%)" },
                 { transform: "none" },
               ],
-              { duration: 185 },
+              {
+                duration: 185,
+                delay: -(now - fx.frames[view.frameIndex - 1].at),
+              },
             );
         });
+        if (view.frozen) {
+          const taps = g.myIce?.acceptedTaps ?? 0;
+          const ice = line(
+            "Jég · " +
+              taps +
+              " / " +
+              g.myIce?.requiredTaps +
+              "  –  kattints a töréshez!",
+          );
+          ice.className = "iceShell";
+          ice.onclick = () => {
+            press(0);
+            tap();
+          };
+          for (let j = 0; j < taps; j++) {
+            const crack = document.createElement("span");
+            crack.className = "crack";
+            crack.style.transform = "rotate(" + j * 137 + "deg)";
+            ice.appendChild(crack);
+          }
+          break;
+        }
+        if (!obscured) break;
         const count = (fx?.slimePatches ?? 0) + (fx?.inkPatches ?? 0);
         for (let i = 0; i < count; i++) {
           if (patches & (1 << i)) continue;
@@ -235,14 +291,21 @@ export function match(
           const blob = line(slime ? "Húzd le!" : "Tinta");
           blob.className = "blob " + (slime ? "slime" : "ink");
           blob.style.left = 5 + ((i * 53) % 64) + "%";
-          blob.style.top = (slime ? 15 : 32) + "%";
+          blob.style.top =
+            (slime ? 12 + (i % 2) * 9 : i % 2 === 0 ? -156 : 20) + "%";
+          blob.style.animationDelay = -elapsed + "ms";
+          blob.style.animationDuration = (stacked ? 4000 : 6200) + "ms";
           let distance = 0;
           blob.onpointerdown = (e) => {
             blob.setPointerCapture(e.pointerId);
             if (!slime) distance += 55;
           };
           blob.onpointermove = (e) => {
-            if (e.buttons) distance += Math.hypot(e.movementX, e.movementY);
+            if (e.buttons) {
+              distance += Math.hypot(e.movementX, e.movementY);
+              blob.style.transform =
+                "scale(" + Math.max(0.22, 1 - distance / 125) + ")";
+            }
             if (distance > 100) {
               patches |= 1 << i;
               blob.remove();
@@ -285,6 +348,16 @@ export function match(
   return {
     update,
     controls,
+    get aim() {
+      return aim;
+    },
+    get choices() {
+      return choices;
+    },
     physical: () => !panel.hidden && panel.classList.contains("physical"),
   };
+}
+
+function attackCount(counts: Record<string, number>) {
+  return Object.values(counts).reduce((sum, n) => sum + n, 0);
 }
