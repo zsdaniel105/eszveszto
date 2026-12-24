@@ -210,11 +210,11 @@ export const CATEGORIES = [
   { id: "mixed", name: "Vegyes érdekességek", icon: "💡" },
 ] as const;
 export const GAME_TIMING = {
-  vote: 8000,
+  vote: 12000,
   question: 15000,
-  results: 4000,
-  leaderboard: 4000,
-  finale: 2000,
+  results: 5000,
+  leaderboard: 5000,
+  finale: 4000,
 } as const;
 export const FINALE_LENGTH: Record<QuestionCount, number> = {
   6: 2,
