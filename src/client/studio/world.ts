@@ -98,8 +98,8 @@ export function world() {
     fixed = new T.Group(),
     lobby = new T.Group(),
     stage = new T.Group();
-  scene.add(lobby, stage, new T.HemisphereLight(0xffefed, 0xbd93d4, 1.95));
-  const key = new T.DirectionalLight(0xffe5ce, 1.65);
+  scene.add(lobby, stage, new T.HemisphereLight(0xffefed, 0x95789f, 1.62));
+  const key = new T.DirectionalLight(0xffe5ce, 1.93);
   key.position.set(4, 7, 4);
   scene.add(key);
   stage.visible = false;
@@ -286,6 +286,7 @@ export function world() {
       opening: number,
       aiming = false,
       hover = "",
+      offer?: import("../../shared/sabotage").AbilityId,
     ) {
       const g = r.game;
       lobby.visible = !g;
@@ -304,7 +305,7 @@ export function world() {
               "/" +
               r.players.length,
       );
-      screen(r, now, aiming);
+      screen(r, now, aiming, offer);
       slots.forEach(
         (
           { chair, tag, group, animate, desk, body, label, halo, effect },
@@ -336,7 +337,29 @@ export function world() {
           chair.visible = desk.visible = !!g;
           tag.position.y = g && !aiming ? -1.85 : 0;
           tag.position.z = g && !aiming ? 1.17 : 0;
-          animate(p, pose, g, now);
+          const alarmed = aiming && hover === p.id;
+          const focus = alarmed
+            ? id
+            : r.players[
+                (i +
+                  1 +
+                  (Math.floor(now / 3400) %
+                    Math.max(1, r.players.length - 1))) %
+                  r.players.length
+              ]?.id;
+          const peer = g && focus ? seat(r, focus) : null;
+          const angle = peer
+            ? Math.atan2(peer.x - station.x, peer.z - station.z) -
+              group.rotation.y
+            : 0;
+          animate(
+            p,
+            pose,
+            g,
+            now,
+            Math.atan2(Math.sin(angle), Math.cos(angle)),
+            alarmed,
+          );
           tag.rotation.y = aiming ? halo.rotation.y : g ? 0 : -group.rotation.y;
           label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
           const squash = effect(r, p.id, now);

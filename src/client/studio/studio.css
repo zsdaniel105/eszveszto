@@ -344,3 +344,132 @@ i {
   height: 7px;
   box-shadow: 0 0 0 2px #201a34aa;
 }
+
+/* Floating cue cards leave the 3D controls unobstructed. */
+#corner {
+  position: fixed;
+  z-index: 4;
+  top: clamp(10px, 2vh, 26px);
+  right: clamp(10px, 1.6vw, 26px);
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+  pointer-events: none;
+  max-width: min(48vw, 430px);
+  font: 650 clamp(12px, 1vw, 15px)/1.45 system-ui;
+}
+#corner #hud,
+#studioFeed {
+  position: static;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: #182337f2;
+  color: #fff4dc;
+  border-radius: 17px 17px 5px 17px;
+  padding: 10px 15px;
+  box-shadow:
+    0 4px 0 #10122380,
+    inset 0 1px #ffffff2b;
+}
+#hud > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#hud > div + div {
+  margin-top: 8px;
+}
+#hud kbd {
+  font: 800 0.9em system-ui;
+  border-radius: 7px;
+  color: #102d36;
+  background: #99e6cf;
+  padding: 2px 7px;
+  box-shadow: 0 2px #569b96;
+  margin-right: 2px;
+}
+#hud kbd:not(:first-child) {
+  margin-left: 5px;
+}
+.roster span {
+  background: #344157;
+  padding: 3px 8px;
+  border-radius: 9px;
+}
+#studioFeed:empty {
+  display: none;
+}
+#studioFeed strong {
+  display: block;
+  color: #ffbf68;
+  font-weight: 900;
+}
+#studioFeed:not(:empty) {
+  border-left: 5px solid #ffad58;
+}
+#console.physical > div:first-child {
+  display: none;
+}
+#console:not(.physical) {
+  left: 50%;
+  width: min(850px, 92vw);
+  transform: translateX(-50%);
+  bottom: 3vh;
+  border: 1px solid #fff4dc26;
+  background: #19283af7;
+  box-shadow:
+    0 5px 0 #111b2a,
+    0 14px 35px #110e243d;
+  border-radius: 23px;
+  padding: 16px 24px;
+  font-size: clamp(14px, 1.25vw, 20px);
+  line-height: 1.5;
+}
+#console:not(.physical) > div:first-child {
+  color: #94e2cd;
+  font-size: 0.85em;
+  margin-bottom: 8px;
+}
+#console:not(.physical) .pad:empty {
+  display: none;
+}
+#console:not(.physical) button {
+  min-height: 42px;
+  background: #ffbc65;
+  color: #292138;
+  box-shadow: 0 4px #bc7247;
+  border-radius: 14px;
+  transform: none;
+}
+dialog {
+  background: #1b2b40;
+  color: #fff3db;
+  border: 2px solid #ffc16d;
+  border-radius: 22px;
+  min-width: min(340px, 76vw);
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #141222ad;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #studioFeed strong {
+    animation: popCue 0.22s ease-out;
+  }
+  @keyframes popCue {
+    from {
+      transform: translateY(4px) rotate(-3deg);
+      opacity: 0.3;
+    }
+  }
+}
+dialog button + button {
+  margin-left: 12px;
+}
+dialog select {
+  padding: 6px 10px;
+  background: #334456;
+  color: #fff3db;
+}
