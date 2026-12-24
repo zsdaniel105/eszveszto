@@ -1,3 +1,4 @@
+import { dressingMirror } from "./dressing";
 import { sculpt } from "./sculpt";
 import { buildClub, seat } from "./club";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -92,7 +93,7 @@ export const obstacles = [
   { x: 6, z: -5.85, w: 3.6, d: 1.5, h: 2.5 },
   { x: 7, z: 0, w: 1.6, d: 4, h: 1.4 },
   { x: 5, z: 0, w: 1.3, d: 2.7, h: 0.62 },
-  { x: -7.4, z: 2, w: 1, d: 3, h: 1.4 },
+  { x: -7.4, z: 2, w: 1, d: 3, h: 3.14 },
 ];
 export function world() {
   const scene = new T.Scene(),
@@ -166,10 +167,28 @@ export function world() {
   box(5, 0.55, 0, 1.3, 0.14, 2.7, wood);
   box(5, 0.26, 0, 0.72, 0.52, 1.5, wood);
   box(5, 0.79, 0.4, 0.2, 0.34, 0.2, "#fff7cb");
-  box(-7.4, 0.66, 2, 1, 1.32, 3, wood);
-  box(-7.85, 2.36, 2, 0.12, 2, 2.7, "#81a3bc");
-  for (let i = 0; i < 8; i++)
-    box(-7.72, 3.34, 0.72 + i * 0.36, 0.17, 0.17, 0.17, gold, true);
+  box(-7.4, 0.054, 2, 1, 0.108, 3, wood);
+  box(-7.84, 1.58, 2, 0.18, 3.1, 3.12, gold);
+  box(-7.741, 1.58, 2, 0.05, 2.91, 2.82, "#354962");
+  const reflect = dressingMirror(lobby);
+  const plaque = new T.Group();
+  lobby.add(plaque);
+  plaque.position.set(-7.67, 3.49, 2);
+  plaque.rotation.y = Math.PI / 2;
+  sign(plaque, 0, 0, 0, 3.12, 0.46)("ÖLTÖZŐ  ·  TÜKÖR");
+  for (const side of [-1, 1])
+    for (let i = 0; i < 8; i++)
+      box(
+        -7.68,
+        0.32 + i * 0.36,
+        2 + side * 1.485,
+        0.113,
+        0.113,
+        0.113,
+        "#fff4c7",
+        true,
+      );
+
   const fan = new T.Group();
   lobby.add(fan);
   for (let i = 0; i < 3; i++) {
@@ -299,6 +318,7 @@ export function world() {
   });
   return {
     scene,
+    reflect,
     poses,
     target(r: PublicRoom, camera: T.Camera, x: number, y: number) {
       camera.updateMatrixWorld();
