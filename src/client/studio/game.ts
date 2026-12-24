@@ -1,14 +1,26 @@
 import * as T from "three";
 import { Player } from "./movement";
-import { buildRoom } from "./room";
+import { world, obstacles } from "./world";
+import { match } from "./match";
+import {
+  CHARACTERS,
+  DIFFICULTIES,
+  type PublicRoom,
+  type Action,
+  type QuestionCount,
+  type Difficulty,
+  type Session,
+} from "../../shared/game";
+import { RoomConnection, newCredential } from "../transport";
 import { createHands } from "./hands";
 import "./studio.css";
 
 const renderer = new T.WebGLRenderer({ antialias: true });
 const canvas = renderer.domElement;
-const scene = new T.Scene();
+const world3d = world(),
+  scene = world3d.scene;
 const camera = new T.PerspectiveCamera(72, 1, 0.07, 32);
-const setAccents = buildRoom(scene);
+
 const renderHands = createHands();
 renderer.autoClear = false;
 renderer.info.autoReset = false;
@@ -21,23 +33,29 @@ const gpu = debug
 const player = new Player();
 const root = document.querySelector("#root")!;
 root.innerHTML = `<aside><small>ÉSZVESZTŐ &nbsp; / &nbsp; 01</small>
-<h1>Próbastúdió</h1>
+<h1>Észvesztő</h1>
+<div id="setup"><label>Név<input id="nick" maxlength="20"></label><label>Szobakód<input id="code" maxlength="7" placeholder="Üres = új szoba"></label><button id="join">Szoba nyitása / belépés</button><button id="resume" hidden>Visszacsatlakozás</button></div>
+<div id="settings" hidden><label>Kérdések<select id="count"><option>6</option><option>12</option><option>18</option></select></label><label>Nehézség<select id="difficulty"><option value="easy">Könnyed</option><option value="normal">Normál</option><option value="hard">Nehéz</option></select></label><button id="save">Mentés</button></div>
+<button id="start" hidden>Belépés →</button>
+<small>${/basic render|swiftshader|llvmpipe/i.test(gpu) ? "Szoftveres renderelés · Ellenőrizd a böngésző grafikus gyorsítását és indítsd újra." : ""}</small>
 <p>WASD · Mozgás &nbsp; Egér · Nézelődés<br>Shift · Sprint<br>Szóköz · Ugrás &nbsp; Esc · Szünet</p>
-<label>Grafika <select><option value=".7">Alacsony</option><option value="1" selected>Közepes</option><option value="1.6">Magas</option></select></label>
+<label>Grafika <select id="quality"><option value=".7">Alacsony</option><option value="1" selected>Közepes</option><option value="1.6">Magas</option></select></label>
 <label>Látószög <span id="degrees">72°</span><input id="fov" type="range" min="60" max="100" value="72"></label>
 <label>Egérérzékenység<input id="sense" type="range" min="25" max="250" value="100"></label>
 <label>Kameramozgás<input id="bob" type="checkbox" checked></label>
 <label>Diagnosztika<input id="stats" type="checkbox"></label>
 <label>FPS kijelzés (F)<input type="checkbox"></label>
-<button>Belépés →</button><div role="alert"></div>
+<button id="leave">Kilépés</button><div role="alert"></div>
 <a href="/">Vissza a kvízhez</a></aside><output hidden></output><i hidden></i>`;
 root.insertBefore(canvas, root.firstChild);
 const menu = document.querySelector("aside")!;
-const start = document.querySelector("button")!;
-const quality = document.querySelector("select")!;
+const start = document.querySelector<HTMLButtonElement>("#start")!;
+const quality = document.getElementById(
+  "quality",
+) as unknown as HTMLSelectElement;
 const counter = document.querySelector("output")!;
 const toggle = document.querySelector<HTMLInputElement>(
-  "label:last-of-type input",
+  "aside > label:last-of-type input",
 )!;
 const dot = document.querySelector("i")!;
 const error = document.querySelector("[role=alert]")!;
@@ -59,6 +77,277 @@ let vx = 0,
   vz = 0,
   landing = 0,
   time = 0;
+let room: PublicRoom | undefined,
+  id = "",
+  offset = 0,
+  link: RoomConnection | undefined,
+  opened = 0,
+  lastMove = 0,
+  lastPose = "",
+  lastSent = 0;
+let audio: AudioContext | undefined;
+const hud = document.createElement("div"),
+  toast = document.createElement("div");
+hud.id = "hud";
+toast.id = "toast";
+document.body.appendChild(hud);
+document.body.appendChild(toast);
+let timeout = 0;
+function warn(msg: string) {
+  toast.textContent = msg;
+  clearTimeout(timeout);
+  timeout = window.setTimeout(() => (toast.textContent = ""), 4000);
+}
+function send(a: Action) {
+  link?.send(a).catch((e) => warn(e.message));
+}
+const play = match(send);
+const setup = document.querySelector<HTMLElement>("#setup")!;
+const join = document.querySelector<HTMLButtonElement>("#join")!;
+const settings = document.querySelector<HTMLElement>("#settings")!;
+const count = document.getElementById("count") as unknown as HTMLSelectElement;
+const difficulty = document.getElementById(
+  "difficulty",
+) as unknown as HTMLSelectElement;
+const resume = document.querySelector<HTMLButtonElement>("#resume")!;
+let saved: Session | undefined;
+try {
+  saved = JSON.parse(sessionStorage.studio);
+} catch {
+  saved = undefined;
+}
+resume.hidden = !saved;
+function cue() {
+  if (!audio) return;
+  const context = audio;
+  [262, 330, 392, 523, 392, 523, 784].forEach((hz, i) => {
+    const osc = context.createOscillator(),
+      gain = context.createGain(),
+      t = context.currentTime + i * 0.115;
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0.075, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.31);
+    osc.connect(gain).connect(context.destination);
+    osc.start(t);
+    osc.stop(t + 0.32);
+  });
+}
+function connect(session: Session) {
+  link?.stop();
+  link = new RoomConnection(session, {
+    clock: (v) => (offset = v),
+    error: warn,
+    connection: (v) => {
+      if (v === "expired" || v === "replaced") {
+        join.disabled = false;
+        error.textContent = "A kapcsolat lezárult. Lépj be újra.";
+        setup.hidden = false;
+        start.hidden = true;
+        room = undefined;
+        document.exitPointerLock();
+        menu.hidden = false;
+        document.querySelector<HTMLElement>("#console")!.hidden = true;
+      } else if (v !== "online") warn("Kapcsolódás…");
+    },
+    pose: (who, pose) => world3d.poses.set(who, pose),
+    state: (next, who) => {
+      const first = !room;
+      if (next.game && !room?.game) {
+        opened = performance.now();
+        cue();
+        settings.hidden = true;
+        if (document.pointerLockElement) document.exitPointerLock();
+        menu.hidden = true;
+        dot.hidden = true;
+        run();
+      } else if (!next.game && room?.game) {
+        opened = 0;
+        menu.hidden = false;
+        Object.assign(player, new Player());
+        camera.rotation.set(0, 0, 0);
+        cancelAnimationFrame(frame);
+      }
+      room = next;
+      id = who;
+      setup.hidden = true;
+      start.hidden = false;
+      error.textContent = "";
+      if (first) {
+        player.x = (next.players.findIndex((p) => p.id === who) - 3.5) * 0.85;
+        try {
+          sessionStorage.studio = JSON.stringify(session);
+        } catch {
+          warn("A munkamenet nem menthető.");
+        }
+      }
+      if (!next.game) {
+        play(next, id, Date.now() + offset);
+        draw();
+      }
+    },
+  });
+  link.start();
+}
+resume.onclick = () => {
+  if (saved) connect(saved);
+};
+join.onclick = async () => {
+  const code = input("code").value.trim().toUpperCase(),
+    credential = newCredential();
+  join.disabled = true;
+  try {
+    const response = await fetch(
+      code ? "/api/rooms/" + encodeURIComponent(code) + "/join" : "/api/rooms",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studio: true,
+          role: "player",
+          nickname: input("nick").value.trim(),
+          credential,
+          character:
+            CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)].id,
+        }),
+      },
+    );
+    const data = (await response.json()) as { code: string; error?: string };
+    if (!response.ok) throw Error(data.error || "Sikertelen belépés");
+    connect({ code: data.code, credential, role: "player" });
+  } catch (e) {
+    join.disabled = false;
+    error.textContent = e instanceof Error ? e.message : "Hálózati hiba";
+  }
+};
+document.querySelector<HTMLButtonElement>("#save")!.onclick = () => {
+  send({
+    type: "settings",
+    value: {
+      difficulty: difficulty.value as Difficulty,
+      questionCount: Number(count.value) as QuestionCount,
+    },
+  });
+  settings.hidden = true;
+};
+document.querySelector<HTMLButtonElement>("#leave")!.onclick = async () => {
+  try {
+    await link?.send({ type: "leave" });
+    sessionStorage.removeItem("studio");
+    location.reload();
+  } catch {
+    warn("A kilépés sikertelen.");
+  }
+};
+function nearby() {
+  if (Math.hypot(player.x - 2.3, player.z + 5.4) < 2.25) return "ready";
+  if (Math.hypot(player.x + 5, player.z + 2) < 2.5 && room?.hostId === id)
+    return "host";
+  if (Math.hypot(player.x + 7.4, player.z - 2) < 2.2) return "look";
+  return "";
+}
+function interact() {
+  if (!room || room.game) return;
+  const p = room.players.find((p) => p.id === id)!;
+  switch (nearby()) {
+    case "ready":
+      send({
+        type: "ready",
+        value: !p.ready,
+        settingsRevision: room.settingsRevision,
+      });
+      break;
+    case "host":
+      count.value = String(room.settings.questionCount);
+      difficulty.value = room.settings.difficulty;
+      settings.hidden = false;
+      document.exitPointerLock();
+      break;
+    case "look":
+      send({
+        type: "character",
+        value:
+          CHARACTERS[
+            (CHARACTERS.findIndex((c) => c.id === p.character) + 1) %
+              CHARACTERS.length
+          ].id,
+      });
+      break;
+  }
+}
+function run() {
+  cancelAnimationFrame(frame);
+  last = since = performance.now();
+  frames = 0;
+  frame = requestAnimationFrame(loop);
+}
+function sync() {
+  const r = room;
+  if (!r) {
+    world3d.idle();
+    return false;
+  }
+  const now = Date.now() + offset,
+    age = performance.now() - opened;
+  const opening = r.game && age < 850;
+  if (!r.game && active && now - lastMove > 155) {
+    const pose = {
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: camera.rotation.y,
+    };
+    const key = JSON.stringify(pose);
+    if (key !== lastPose || now - lastSent > 1800) {
+      link?.move(pose);
+      lastSent = now;
+      lastPose = key;
+    }
+    lastMove = now;
+  }
+  if (opening) {
+    camera.position.set(0, 1.7, 1);
+    camera.rotation.set(0, 0, 0);
+    world3d.update({ ...r, game: null }, id, now, age / 850);
+    hud.textContent = "ON AIR";
+    return true;
+  }
+  world3d.update(r, id, now, 0);
+  const p = r.players.find((p) => p.id === id);
+  if (r.game) {
+    camera.position.set(0, 3.3, 6.45);
+    camera.rotation.set(-0.16, 0, 0);
+    play(r, id, now);
+    hud.textContent = "";
+    return true;
+  }
+  const hint = {
+    ready: p?.ready ? "E · Mégsem" : "E · Készen állok!",
+    host: "E · Játékbeállítások",
+    look: "E · Karakterváltás",
+    "": "READY → piros gomb",
+  }[nearby()];
+  const text =
+    (p ? CHARACTERS.find((c) => c.id === p.character)?.name + " · " : "") +
+    r.code +
+    " · " +
+    r.settings.questionCount +
+    " kérdés · " +
+    DIFFICULTIES[r.settings.difficulty] +
+    "\n" +
+    r.players
+      .map((p) => (p.ready ? "✓ " : p.connected ? "○ " : "× ") + p.nickname)
+      .join("  ") +
+    "\n" +
+    (r.countdown
+      ? "Indulás " +
+        Math.max(0, Math.ceil((r.countdown - now) / 1000)) +
+        " mp · "
+      : "") +
+    hint;
+  if (hud.textContent !== text) hud.textContent = text;
+  return false;
+}
+
 function draw() {
   const offset = bob.checked
     ? Math.sin(phase * 2) * 0.016 * stride - landing * 0.048
@@ -68,7 +357,9 @@ function draw() {
 
   camera.position.set(player.x, player.y + 1.58 + offset, player.z);
 
+  const seated = sync();
   renderer.render(scene, camera);
+  if (seated) return;
   renderHands(
     renderer,
     camera.aspect,
@@ -83,8 +374,15 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   const scale = Number(quality.value);
-  setAccents(scale >= 1);
-  const budget = scale < 1 ? 1100000 : scale === 1 ? 2100000 : 4200000;
+
+  const budget =
+    scale === 1 && /basic render|swiftshader|llvmpipe/i.test(gpu)
+      ? 950000
+      : scale < 1
+        ? 1100000
+        : scale === 1
+          ? 2100000
+          : 4200000;
   renderer.setPixelRatio(
     Math.min(
       devicePixelRatio * scale,
@@ -96,7 +394,7 @@ function resize() {
   draw();
 }
 function loop(now: number) {
-  if (!active) return;
+  if (!active && !room?.game) return;
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   const x = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
@@ -114,7 +412,7 @@ function loop(now: number) {
     vx = T.MathUtils.damp(vx, (x * c + z * s) * speed, 16, step);
     vz = T.MathUtils.damp(vz, (z * c - x * s) * speed, 16, step);
     const falling = player.speedY;
-    player.step(vx, vz, step);
+    player.step(vx, vz, step, obstacles);
     // Keep the near plane clear of the curtain and sign.
     player.z = Math.max(-6.46, player.z);
     if (player.grounded && falling < -2) landing = 1;
@@ -147,6 +445,9 @@ function fail() {
     "Az egér rögzítése sikertelen. Nyisd meg a játékot külön lapon, és próbáld újra.";
 }
 start.onclick = () => {
+  settings.hidden = true;
+  audio ??= new AudioContext();
+  void audio.resume();
   error.textContent = "";
   try {
     canvas.requestPointerLock()?.catch(fail);
@@ -157,13 +458,13 @@ start.onclick = () => {
 document.addEventListener("pointerlockerror", fail);
 document.addEventListener("pointerlockchange", () => {
   active = document.pointerLockElement === canvas;
-  menu.hidden = active;
+  menu.hidden = active || !!room?.game;
   dot.hidden = !active;
   start.textContent = "Folytatás →";
   keys.clear();
   vx = vz = 0;
   cancelAnimationFrame(frame);
-  if (active) {
+  if (active || room?.game) {
     last = since = performance.now();
     frames = 0;
     frame = requestAnimationFrame(loop);
@@ -186,6 +487,7 @@ document.addEventListener("mousemove", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (!active || e.repeat) return;
+  if (e.code === "KeyE") interact();
   keys.add(e.code);
   if (e.code === "Space") {
     e.preventDefault();
