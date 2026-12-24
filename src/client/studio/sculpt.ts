@@ -34,7 +34,12 @@ export function sculpt() {
     g.rotateZ(roll).translate(x, y, z);
     const tint = new T.Color(hex),
       data = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < data.length; i += 3) tint.toArray(data, i);
+    for (let i = 0; i < data.length; i += 3) {
+      const shade = 0.86 + 0.14 * g.attributes.normal.getY(i / 3);
+      data[i] = tint.r * shade;
+      data[i + 1] = tint.g * shade;
+      data[i + 2] = tint.b * shade;
+    }
     g.setAttribute("color", new T.BufferAttribute(data, 3));
     parts.push(g);
   }
@@ -67,6 +72,17 @@ const cream = "#ffe5b0",
 export function portrait(root: T.Group, index: number) {
   const face = new T.Group();
   face.position.y = 1.59;
+  face.scale.set([1, 0.935, 1.075][index % 3], [1, 1.06, 0.94][index % 3], 1);
+  const crown = sculpt();
+  crown.add(new T.CylinderGeometry(0.235, 0.197, 0.097, 14), "#ffb92c");
+  for (let i = 0; i < 6; i++) {
+    const x = 0.205 * Math.sin((i * Math.PI) / 3),
+      z = 0.205 * Math.cos((i * Math.PI) / 3);
+    crown.add(new T.ConeGeometry(0.093, 0.17, 5), "#ffce51", x, 0.112, z);
+    crown.oval(x, 0.196, z, 0.057, 0.057, 0.057, "#fff1a5");
+  }
+  const prize = crown.build(face);
+
   root.add(face);
   const hairColor = ["#46293a", "#843c27", "#34243e", "#c46431"][index % 4];
   const base = sculpt();
@@ -179,6 +195,27 @@ export function portrait(root: T.Group, index: number) {
     );
   locks.oval(0.19, 0.49, -0.175, 0.51, 0.47, 0.5, hairColor);
   locks.oval(0.16, 0.399, -0.145, 0.48, 0.15, 0.51, "#f7b84c");
+  for (const s of [-1, 1]) {
+    hair.line(
+      [
+        [s * 0.415, 0.075, 0.127],
+        [s * 0.435, 0.248, 0.2],
+        [s * 0.315, 0.401, 0.218],
+        [s * 0.1, 0.468, 0.158],
+      ],
+      0.046,
+      hairColor,
+    );
+    hair.line(
+      [
+        [s * 0.302, 0.344, 0.255],
+        [s * 0.227, 0.418, 0.28],
+        [s * 0.13, 0.455, 0.227],
+      ],
+      0.011,
+      index % 2 ? "#bf7843" : "#794659",
+    );
+  }
   const hat = sculpt();
   hat.add(
     profile(
@@ -237,19 +274,40 @@ export function portrait(root: T.Group, index: number) {
   grin.oval(0, -0.034, 0.015, 0.105, 0.052, 0.017, "#f87971");
   const smile = grin.build(face);
   smile.position.set(0, -0.183, 0.413);
-  return (style: number, t: number, emote: number) => {
+  return (
+    style: number,
+    t: number,
+    emote: number,
+    gaze: number,
+    leader: boolean,
+  ) => {
     fringe.visible = !!(style & 12);
     bun.visible = !!(style & 8) && !(style & 3);
     specs.visible = !!(style & 16);
     whiskers.visible = !!(style & 32);
     cap.visible = (style & 3) === 1;
     cylinder.visible = (style & 3) === 2;
-    eyes.forEach((e) => (e.scale.y = Math.sin(t * 0.32) > 0.993 ? 0.09 : 1));
+    prize.visible = leader;
+    prize.position.y =
+      (cylinder.visible ? 0.91 : bun.visible || cap.visible ? 0.805 : 0.652) +
+      0.021 * Math.sin(t);
+    prize.rotation.z = -0.13;
+    eyes.forEach((e, i) => {
+      e.position.x = (i ? 1 : -1) * 0.164 + 0.027 * gaze;
+      e.scale.y = emote === 8 ? 1.46 : Math.sin(t * 0.32) > 0.993 ? 0.09 : 1;
+    });
+    smile.scale.x = emote === 8 ? 0.64 : 1;
     smile.scale.y =
-      emote === 3 || emote === 4 ? 1.25 : emote === 5 ? 0.15 : 0.52;
+      emote === 8
+        ? 1.1
+        : emote === 3 || emote === 4
+          ? 1.25
+          : emote === 5
+            ? 0.15
+            : 0.52;
     face.rotation.set(
       emote === 5 ? 0.4 : 0.038 * Math.sin(t),
-      0.133 * Math.sin(t * 0.35),
+      gaze + 0.043 * Math.sin(t * 0.35),
       0.046 * Math.cos(t * 0.49),
     );
   };
@@ -308,6 +366,16 @@ export function garments(root: T.Group, index: number) {
     0.013,
     "#383149",
   );
+  trim.line(
+    [
+      [0, 0.56, 0.324],
+      [0, 0.84, 0.346],
+      [0, 1.071, 0.31],
+    ],
+    0.014,
+    "#392439",
+  );
+  trim.oval(0, 0.985, 0.35, 0.047, 0.096, 0.026, "#ffc257");
   trim.build(root);
   return shirt;
 }
@@ -330,6 +398,8 @@ export function sleeve(parent: T.Group) {
     -0.135,
   );
   arm.oval(0, -0.251, 0, 0.246, 0.244, 0.255, skin);
+  for (const x of [-0.065, 0, 0.065])
+    arm.oval(x, -0.325, 0.046, 0.092, 0.129, 0.152, skin);
   arm.oval(-0.1, -0.217, 0.06, 0.115, 0.15, 0.1, skin);
   return arm.build(parent);
 }
