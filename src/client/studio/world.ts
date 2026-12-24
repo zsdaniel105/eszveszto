@@ -195,6 +195,13 @@ export function world() {
     }
   const screen = buildClub(stage);
   const counterShape = new RoundedBoxGeometry(1.68, 1.08, 0.83, 2, 0.13);
+  const positions = counterShape.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const y = positions.getY(i);
+    positions.setX(i, positions.getX(i) * (0.92 + 0.14 * y));
+    positions.setZ(i, positions.getZ(i) * (0.91 + 0.16 * y) + y * 0.09);
+  }
+  counterShape.computeVertexNormals();
   const counterMaterial = new T.MeshLambertMaterial({ color: 0x24736f });
   const poses = new Map<string, Pose>();
   const slots = Array.from({ length: 8 }, (_, i) => {
@@ -207,6 +214,7 @@ export function world() {
     const counter = new T.Mesh(counterShape, counterMaterial);
     counter.position.set(0, 0.55, 0.74);
     desk.add(counter);
+    part(desk, 0, 0.98, 0.76, 1.69, 0.054, 0.8, "#e4a556");
     const chair = new T.Group();
     group.add(chair);
     part(chair, 0, 0.28, 0, 0.21, 0.56, 0.21, dark);
@@ -239,19 +247,29 @@ export function world() {
         new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
         camera,
       );
-      return r.players.find((p, i) => {
+      let best: PublicRoom["players"][number] | undefined,
+        distance = Infinity;
+      const hit = new T.Vector3();
+      r.players.forEach((p, i) => {
         const slot = slots[i];
-        return (
-          slot.group.visible &&
-          r.game?.sabotage?.targets.some((t) => t.id === p.id && t.connected) &&
-          ray.ray.intersectsBox(
-            new T.Box3().setFromCenterAndSize(
-              slot.group.position.clone().add(new T.Vector3(0, 1.44, 0)),
-              new T.Vector3(1.78, 2.9, 1.2),
-            ),
-          )
+        if (
+          !slot.group.visible ||
+          !r.game?.sabotage?.targets.some((t) => t.id === p.id && t.connected)
+        )
+          return;
+        const box = new T.Box3().setFromCenterAndSize(
+          slot.group.position.clone().add(new T.Vector3(0, 1.44, 0)),
+          new T.Vector3(1.48, 2.58, 1.25),
         );
+        if (ray.ray.intersectBox(box, hit)) {
+          const d = hit.distanceToSquared(ray.ray.origin);
+          if (d < distance) {
+            best = p;
+            distance = d;
+          }
+        }
       });
+      return best;
     },
 
     idle() {
@@ -299,19 +317,7 @@ export function world() {
           const rank = g?.ranking.find((a) => a.id === p.id);
           const station = seat(r, p.id);
           const pose = poses.get(p.id);
-          if (aiming) {
-            const candidates = r.players.filter(
-              (candidate) => candidate.id !== id && candidate.connected,
-            );
-            const slot = candidates.findIndex(
-              (candidate) => candidate.id === p.id,
-            );
-            group.position.set(
-              (slot - (candidates.length - 1) / 2) * 1.97,
-              0,
-              -1.4,
-            );
-          } else if (g) group.position.set(station.x, 0, station.z);
+          if (g) group.position.set(station.x, 0, station.z);
           else
             group.position.lerp(
               new T.Vector3(pose?.x ?? i - 3, pose?.y ?? 0, pose?.z ?? 4),
@@ -320,18 +326,23 @@ export function world() {
           group.rotation.y = g
             ? Math.PI + station.yaw
             : Math.PI + (pose?.yaw ?? 0);
-          if (aiming) group.rotation.y = 0;
+          if (aiming) {
+            const self = seat(r, id);
+            halo.rotation.y =
+              Math.atan2(self.x - station.x, self.z - station.z) -
+              group.rotation.y;
+          }
           halo.visible = aiming && hover === p.id;
           chair.visible = desk.visible = !!g;
           tag.position.y = g && !aiming ? -1.85 : 0;
           tag.position.z = g && !aiming ? 1.17 : 0;
           animate(p, pose, g, now);
-          tag.rotation.y = aiming || g ? 0 : -group.rotation.y;
+          tag.rotation.y = aiming ? halo.rotation.y : g ? 0 : -group.rotation.y;
           label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
           const squash = effect(r, p.id, now);
           body.scale.set(1 + squash * 0.28, 1 - squash * 0.47, 1);
           body.rotation.z = squash * 0.16;
-          desk.children.slice(1).forEach((key, k) => {
+          desk.children.slice(2).forEach((key, k) => {
             const t = g ? (now - g.startedAt) / 1000 : 0;
             const swap =
               r.phase === "question" &&
