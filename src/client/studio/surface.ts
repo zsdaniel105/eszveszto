@@ -230,7 +230,32 @@ export function surface(
   const pointer = new T.Vector2(-4, -4),
     target = new T.Vector3(),
     prev = new T.Vector3();
-  let over = false;
+  let over = false,
+    offers = false;
+  const rests = hands.map(
+    (_, i) => new T.Vector3(i ? 0.83 : -0.83, -0.3, 0.15),
+  );
+  const sleeve = new T.CylinderGeometry(0.098, 0.137, 0.44, 12).rotateX(
+    -Math.PI / 2,
+  );
+  const fabric = new T.MeshLambertMaterial({ color: 0x298487 });
+  hands.forEach((hand) => {
+    const arm = new T.Mesh(sleeve, fabric);
+    arm.position.set(0, -0.035, 0.54);
+    hand.add(arm);
+  });
+  function slotAtAim() {
+    const i = Math.floor((target.x + 0.86) / 0.43);
+    return over &&
+      active &&
+      !frost.visible &&
+      !panel.visible &&
+      target.y >= -0.256 &&
+      target.y <= (offers ? 0.54 : 0.28) &&
+      Math.abs(target.x - (i - 1.5) * 0.43) < 0.196
+      ? i
+      : -1;
+  }
   const plane = new T.Plane(new T.Vector3(0, 0, 1));
   const inverse = new T.Matrix4();
   function aim(camera: T.Camera, x: number, y: number) {
@@ -243,7 +268,8 @@ export function surface(
     over =
       !!ray.ray.intersectPlane(plane, target) &&
       Math.abs(target.x) < 0.88 &&
-      Math.abs(target.y) < 0.33;
+      target.y > -0.33 &&
+      target.y < (offers ? 0.54 : 0.33);
     return over;
   }
   function wipe() {
@@ -288,6 +314,9 @@ export function surface(
     release() {
       hold = false;
     },
+    get hover() {
+      return slotAtAim();
+    },
     down(buttons: HTMLButtonElement[]) {
       if (!active || !over) return;
       if (panel.visible) {
@@ -328,16 +357,9 @@ export function surface(
         tone(133);
         return;
       }
-      const slot = Math.floor((target.x + 0.86) / 0.43);
+      const slot = slotAtAim();
       const b = buttons[slot];
-      if (
-        !b ||
-        b.disabled ||
-        b.style.visibility === "hidden" ||
-        Math.abs(target.y + 0.135) > 0.121 ||
-        Math.abs(target.x - (slot - 1.5) * 0.43) > 0.195
-      )
-        return;
+      if (!b || b.disabled || b.style.visibility === "hidden") return;
       begin(3);
       impact.set((slot - 1.5) * 0.43, -0.135, 0.09);
       b.click();
@@ -350,7 +372,8 @@ export function surface(
       }
       if (target.distanceToSquared(prev) > 0.00002) wipe();
     },
-    update(g: PublicGame | null, now: number) {
+    update(g: PublicGame | null, now: number, showOffers: boolean) {
+      offers = showOffers;
       const clock = performance.now(),
         dt = Math.min(0.05, (clock - last) / 1000);
       last = clock;
@@ -420,17 +443,23 @@ export function surface(
             ? 1
             : Math.sin(Math.PI * Math.sqrt(Math.max(0, t)))
           : 0;
-        const hover = over && active && target.x * side >= 0 ? 0.052 : 0;
+        const follow = over && active && target.x * side >= 0;
+        const rest = rests[i],
+          ease = 1 - Math.exp(-22 * dt);
+        rest.x +=
+          ((follow ? target.x * 0.81 + side * 0.135 : side * 0.83) - rest.x) *
+          ease;
+        rest.y += ((follow ? -0.234 + target.y * 0.12 : -0.3) - rest.y) * ease;
+        rest.z += ((follow ? 0.211 : 0.15) - rest.z) * ease;
         const height =
           (work === 1 ? 0.285 : 0.202) +
           0.12 *
             Math.max(0, Math.sin(t * 6.28)) *
             (work === 1 && t < 0.4 ? 1 : 0);
         hand.position.set(
-          T.MathUtils.lerp(side * 0.83, impact.x, reach),
-          T.MathUtils.lerp(-0.3 + hover, impact.y - 0.035, reach) +
-            defend * 0.38,
-          T.MathUtils.lerp(0.15 + hover, height, reach) + defend * 0.41,
+          T.MathUtils.lerp(rest.x, impact.x, reach),
+          T.MathUtils.lerp(rest.y, impact.y - 0.035, reach) + defend * 0.38,
+          T.MathUtils.lerp(rest.z, height, reach) + defend * 0.41,
         );
         hand.rotation.set(
           0.87 - reach * 0.45,
