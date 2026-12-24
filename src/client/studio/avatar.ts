@@ -1,4 +1,4 @@
-import { portrait, garments, sleeve } from "./sculpt";
+import { portrait, garments, sleeve, sneaker } from "./sculpt";
 import * as T from "three";
 import {
   characterById,
@@ -27,36 +27,25 @@ export const gestures = [
 export function avatar(parent: T.Group, index: number) {
   const root = new T.Group();
   parent.add(root);
-  const ball = new T.SphereGeometry(0.5, 16, 10);
-  const skin = "#ff9f67",
-    ink = "#241a32";
-  function make(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    color = skin,
-  ) {
-    const m = new T.Mesh(ball, new T.MeshLambertMaterial({ color }));
-    m.scale.set(w, h, d);
-    m.position.set(x, y, z);
+  const upperShape = new T.CapsuleGeometry(0.132, 0.28, 5, 12);
+  const cloth = new T.MeshLambertMaterial({ color: 0xfff1cb });
+  function shoulder() {
+    const m = new T.Mesh(upperShape, cloth);
     root.add(m);
     return m;
   }
   const portraitUpdate = portrait(root, index);
   const shirt = garments(root, index);
-  root.scale.x = [1, 1.045, 0.96, 1.075][index % 4];
+
   let gaze = 0;
   const sides = [-1, 1].map((s) => ({
     s,
-    foot: make(s * 0.19, 0.23, 0, 0.285, 0.412, 0.378, ink),
+    foot: sneaker(root, s),
     arm: sleeve(root),
-    upper: make(0, 0, 0, 0.26, 0.5, 0.26, "#fff1cb"),
+    upper: shoulder(),
   }));
-  let prevX = 0,
-    prevZ = 0,
+  let prevX = parent.position.x,
+    prevZ = parent.position.z,
     walk = 0;
   return (
     p: Player,
@@ -163,7 +152,8 @@ export function avatar(parent: T.Group, index: number) {
         dy = arm.position.y - 1.1,
         dz = arm.position.z;
       upper.position.set(shoulder + dx / 2, 1.1 + dy / 2, dz / 2);
-      upper.scale.y = Math.hypot(dx, dy, dz) + 0.21;
+      upper.scale.y = (Math.hypot(dx, dy, dz) + 0.21) / 0.544;
+      arm.scale.x = s;
       upper.rotation.set(
         Math.atan2(dz, dy),
         0,
