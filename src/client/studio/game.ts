@@ -1,3 +1,4 @@
+import { partySettings } from "./party";
 import { SABOTAGE_BALANCE } from "../../shared/sabotage";
 import { foreground } from "./chaos";
 import { fun } from "./fun";
@@ -287,6 +288,7 @@ const count = document.getElementById("count") as unknown as HTMLSelectElement;
 const difficulty = document.getElementById(
   "difficulty",
 ) as unknown as HTMLSelectElement;
+const party = partySettings(settings, count);
 const resume = document.querySelector<HTMLButtonElement>("#resume")!;
 let saved: Session | undefined;
 try {
@@ -501,9 +503,12 @@ join.onclick = async () => {
   }
 };
 document.querySelector<HTMLButtonElement>("#save")!.onclick = () => {
+  const custom = party.read();
+  if (!custom) return;
   send({
     type: "settings",
     value: {
+      ...custom,
       difficulty: difficulty.value as Difficulty,
       questionCount: Number(count.value) as QuestionCount,
     },
@@ -541,6 +546,7 @@ function interact() {
     case "host":
       count.value = String(room.settings.questionCount);
       difficulty.value = room.settings.difficulty;
+      party.show(room.settings);
       openPage();
       settings.hidden = false;
       document.exitPointerLock();
@@ -603,6 +609,17 @@ function sync() {
 
   canvas.style.cursor = aiming ? "crosshair" : "default";
   const p = r.players.find((p) => p.id === id);
+  if (r.game && r.phase === "final-results") {
+    const distance =
+      Math.max(3.7, 2.85 / camera.aspect) /
+      Math.tan((camera.fov * Math.PI) / 360);
+    camera.position.set(0, 1.48, distance);
+    camera.rotation.set(-0.13, 0, 0);
+    world3d.poses.set(id, social.pose());
+    world3d.update(r, id, now, 0, true);
+    hintCard("");
+    return true;
+  }
   if (r.game) {
     const station = seat(r, id);
     camera.position.set(station.x, 1.67, station.z);
@@ -700,7 +717,12 @@ function draw() {
   );
 
   const seated = sync();
-  if (seated && room?.game && performance.now() - opened >= 850) {
+  if (
+    seated &&
+    room?.game &&
+    room.phase !== "final-results" &&
+    performance.now() - opened >= 850
+  ) {
     desk.update(
       seat(room, id),
       gamePanel.physical() ? gamePanel.controls : [],
@@ -719,7 +741,11 @@ function draw() {
   } else desk.hide();
   renderer.render(scene, camera);
   if (seated) {
-    if (room?.game && performance.now() - opened >= 850)
+    if (
+      room?.game &&
+      room.phase !== "final-results" &&
+      performance.now() - opened >= 850
+    )
       overlay(renderer, room, id, Date.now() + offset);
     return;
   }
