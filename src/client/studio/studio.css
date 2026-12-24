@@ -473,3 +473,36 @@ dialog select {
   background: #334456;
   color: #fff3db;
 }
+#wardrobe {
+  margin: auto 2vw auto auto;
+  padding: clamp(12px, 2vw, 24px);
+  width: clamp(235px, 27vw, 346px);
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: 92vh;
+}
+#wardrobe::backdrop {
+  background: linear-gradient(90deg, transparent 58%, #120e2975);
+}
+#wardrobe h2 {
+  margin: 0 0 12px;
+}
+#wardrobe button {
+  margin: 4px 4px 0 0;
+  padding: 9px 12px;
+}
+#wardrobe select {
+  max-width: 55%;
+}
+@media (max-aspect-ratio: 1/1) {
+  #wardrobe {
+    margin: auto auto 1vh;
+    width: 94vw;
+    max-height: 38vh;
+  }
+  #wardrobe label {
+    display: inline-flex;
+    gap: 6px;
+    margin: 4px 8px;
+  }
+}

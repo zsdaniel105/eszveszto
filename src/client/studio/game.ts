@@ -1,3 +1,4 @@
+import { SABOTAGE_BALANCE } from "../../shared/sabotage";
 import { foreground } from "./chaos";
 import { fun } from "./fun";
 import { createDesk } from "./desk";
@@ -110,6 +111,12 @@ function send(a: Action) {
   });
 }
 const social = fun(scene, player, camera, warn, () => audio);
+social.mirror.addEventListener("close", () => {
+  if (room && !room.game && !active) menu.hidden = false;
+});
+social.done.addEventListener("click", () => {
+  if (room && !room.game) grab();
+});
 const desk = createDesk(scene, social.tone);
 const overlay = foreground();
 const cursor = new T.Vector2(-100, -100);
@@ -214,7 +221,9 @@ function events(r: PublicRoom, now: number) {
     return;
   }
   const elapsed =
-    r.phase === "question" ? now - g.startedAt + 1500 : now - g.startedAt;
+    r.phase === "question"
+      ? now - g.startedAt + SABOTAGE_BALANCE.revealMs
+      : now - g.startedAt;
   const a = g.sharedAttacks.filter((a) => a.outcome === "applied")[
     Math.floor(elapsed / 950)
   ];
@@ -346,6 +355,7 @@ function connect(session: Session) {
         setup.hidden = false;
         start.hidden = true;
         room = undefined;
+        social.mirror.close();
         tools.hidden = true;
         document.exitPointerLock();
         menu.hidden = false;
@@ -369,6 +379,7 @@ function connect(session: Session) {
       const first = !room;
       if (!next.game) feed.replaceChildren();
       if (next.game && !room?.game) {
+        social.mirror.close();
         opened = performance.now();
         look = tilt = 0;
         social.wheel.hidden = true;
@@ -509,8 +520,15 @@ function interact() {
       document.exitPointerLock();
       break;
     case "look":
-      document.exitPointerLock();
+      player.x = -5.98;
+      player.z = 2;
+      camera.rotation.set(-0.1, Math.PI / 2, 0);
+      keys.clear();
+      vx = vz = 0;
+      menu.hidden = true;
       social.mirror.showModal();
+      document.exitPointerLock();
+      run();
       break;
   }
 }
@@ -529,7 +547,7 @@ function sync() {
   const now = Date.now() + offset,
     age = performance.now() - opened;
   const opening = r.game && age < 850;
-  if ((active || r.game) && now - lastMove > 155) {
+  if ((active || social.mirror.open || r.game) && now - lastMove > 155) {
     const pose = social.pose();
     if (r.game) {
       pose.x = pose.y = pose.z = pose.pitch = pose.yaw = 0;
@@ -597,10 +615,21 @@ function sync() {
     return true;
   }
   world3d.update(r, id, now, 0);
+  world3d.reflect(
+    p,
+    r.players.findIndex((item) => item.id === id),
+    social.pose(),
+    now,
+    Number(quality.value),
+  );
+  if (social.mirror.open) {
+    hintCard("");
+    return false;
+  }
   const hint = {
     ready: p?.ready ? "E · Mégsem" : "E · Készen állok!",
     host: "E · Játékbeállítások",
-    look: "E · Karakterváltás",
+    look: "E · Öltöző   R · Pózok",
     "": "READY → piros gomb",
   }[nearby()];
   const text =
@@ -668,6 +697,7 @@ function draw() {
       overlay(renderer, room, id, Date.now() + offset);
     return;
   }
+  if (social.mirror.open) return;
   renderHands(
     renderer,
     camera.aspect,
@@ -702,7 +732,7 @@ function resize() {
   draw();
 }
 function loop(now: number) {
-  if (!active && !room?.game) return;
+  if (!active && !room?.game && !social.mirror.open) return;
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   const x = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
@@ -775,14 +805,14 @@ document.addEventListener("pointerlockchange", () => {
   active = document.pointerLockElement === canvas;
   desk.top.release();
   if (!active && room?.game) look = tilt = 0;
-  menu.hidden = active || !!room?.game;
+  menu.hidden = active || !!room?.game || social.mirror.open;
   dot.hidden = !active;
   start.textContent = "Folytatás →";
   keys.clear();
   vx = vz = 0;
   cancelAnimationFrame(frame);
   if (!active) social.wheel.hidden = true;
-  if (active || room?.game) {
+  if (active || room?.game || social.mirror.open) {
     last = since = performance.now();
     frames = 0;
     frame = requestAnimationFrame(loop);

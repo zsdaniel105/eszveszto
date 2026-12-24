@@ -92,6 +92,7 @@ export function fun(
   });
   const mirror = document.createElement("dialog");
   document.body.appendChild(mirror);
+  mirror.id = "wardrobe";
   mirror.innerHTML = "<h2>Öltöző</h2>";
   for (const [label, shift, options] of [
     ["Kalap", 0, ["Nincs", "Sapka", "Cilinder"]],
@@ -127,6 +128,11 @@ export function fun(
     }
   };
   mirror.appendChild(randomize);
+  const poseButton = document.createElement("button");
+  poseButton.textContent = "Póz!";
+  poseButton.onclick = () =>
+    choose(1 + Math.floor(Math.random() * gestures.length));
+  mirror.appendChild(poseButton);
   const done = document.createElement("button");
   done.textContent = "Kész";
   done.onclick = () => mirror.close();
@@ -221,20 +227,78 @@ export function fun(
     if (held) return "Dobás";
     const d = (x: number, z: number) => Math.hypot(x - player.x, z - player.z);
     if (d(-4, -1.7) < 1.12) return "Csengő";
-    if (d(7.2, -5) < 1.75) return "Üdítő";
-    if (d(5.4, -5) < 1.7) return "Arcade";
+    const machine = Math.max(
+      0,
+      Math.min(2, Math.round((player.x - 4.8) / 1.2)),
+    );
+    if (d(4.8 + machine * 1.2, -5) < 1.75)
+      return ["Pixel", "Pózrulett", "Üdítő"][machine];
     if (d(6.7, 0) < 2.3) return "Leülés";
     const b = items[0].mesh;
     if (b.visible && d(b.position.x, b.position.z) < 1.35) return "Labda";
     return "";
   }
+  // Each machine uses its own display, redrawn only when the content changes.
+  function cabinet(x: number) {
+    const panel = document.createElement("canvas");
+    panel.width = panel.height = 256;
+    const ctx = panel.getContext("2d")!,
+      map = new T.CanvasTexture(panel);
+    map.colorSpace = T.SRGBColorSpace;
+    const screen = new T.Mesh(
+      new T.PlaneGeometry(0.9, 0.9),
+      new T.MeshBasicMaterial({ map }),
+    );
+    screen.position.set(x, 1.525, -5.016);
+    props.add(screen);
+    let previous = "";
+    return (title: string, sub: string, marker?: number) => {
+      const key = [title, sub, marker].join("|");
+      if (previous === key) return;
+      previous = key;
+      ctx.fillStyle = "#171934";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#98ecd1";
+      ctx.font = "bold 32px sans-serif";
+      ctx.fillText(title, 128, 67, 234);
+      ctx.fillStyle = "#fff0c7";
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillText(sub, 128, 219, 229);
+      if (marker != null) {
+        ctx.fillStyle = "#425069";
+        ctx.fillRect(18, 121, 220, 22);
+        ctx.fillStyle = "#ffb84f";
+        ctx.fillRect(100, 110, 56, 44);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(123 + marker, 97, 10, 70);
+      } else {
+        ctx.font = "bold 72px sans-serif";
+        ctx.fillStyle = "#ffba63";
+        ctx.fillText(x === 6 ? "?!" : "✦", 128, 162);
+      }
+      map.needsUpdate = true;
+    };
+  }
+  const pixel = cabinet(4.8),
+    roulette = cabinet(6);
+  const pointer = () =>
+    Math.round(100 * Math.sin((performance.now() - arcade) * 0.004));
+  let best = 0,
+    lastHit = -1,
+    prankUntil = 0,
+    prank = "";
   let arcade = 0,
     points = 0;
   function use() {
     if (arcade) {
-      const hit =
-        Math.abs(Math.sin((performance.now() - arcade) * 0.004)) < 0.28;
+      const current = performance.now();
+      const pass = Math.round(((current - arcade) * 0.004) / Math.PI);
+      if (pass === lastHit) return true;
+      lastHit = pass;
+      const hit = Math.abs(pointer()) < 28;
       points += Number(hit);
+      best = Math.max(best, points);
       tone(hit ? 850 : 130);
       if (!hit) {
         arcade = 0;
@@ -272,7 +336,18 @@ export function fun(
         player.x = 5.91;
         player.z = 1.74;
         break;
-      case "Arcade":
+      case "Pózrulett": {
+        if (performance.now() < prankUntil) return true;
+        const pick = Math.floor(Math.random() * gestures.length);
+        prank = gestures[pick];
+        prankUntil = performance.now() + 2400;
+        choose(pick + 1);
+        tone(740, 0.14, 0.09);
+        tone(985, 0.2, 0.19);
+        break;
+      }
+      case "Pixel":
+        lastHit = 0;
         arcade = performance.now();
         points = 0;
         break;
@@ -359,7 +434,16 @@ export function fun(
       step = 0;
       tone(96, 0.1);
     }
-    if (arcade && Math.hypot(player.x - 5.4, player.z + 5) > 2) arcade = 0;
+    if (arcade && near() !== "Pixel") arcade = 0;
+    pixel(
+      arcade ? points + " pont" : "Telibe!",
+      arcade ? "E • Középen!" : "Rekord: " + best,
+      arcade ? pointer() : 0,
+    );
+    roulette(
+      "Pózrulett",
+      performance.now() < prankUntil ? prank : "E • Pörgetés",
+    );
     carriedMesh.visible = !!held;
     if (held) {
       const m = items[held === 2 ? 0 : 1].mesh;
@@ -410,6 +494,7 @@ export function fun(
     near,
     use,
     mirror,
+    done,
     wheel,
     tone,
     hit,
