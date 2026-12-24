@@ -119,6 +119,13 @@ export function createDesk() {
         const visible = !!v && button.style.visibility !== "hidden";
         key.visible = text.m.visible = badge.m.visible = visible;
         if (!visible) return;
+        const anim = button.getAnimations()[0];
+        const lift = anim
+          ? Math.sin(
+              Math.PI * Number(anim.effect?.getComputedTiming().progress ?? 0),
+            ) * 0.105
+          : 0;
+        text.m.position.y = -0.655 + lift;
         const shift = i === pressed ? reach * 0.045 : 0;
         const left = button.getBoundingClientRect().left;
         const px = (left / innerWidth) * 2 - 1 + 0.215;
@@ -126,8 +133,8 @@ export function createDesk() {
           text.m.position.x =
           badge.m.position.x =
             Number.isFinite(px) ? px : x;
-        key.position.y = -0.88 - shift;
-        badge.m.position.y = -0.873 - shift;
+        key.position.y = -0.88 - shift + lift;
+        badge.m.position.y = -0.873 - shift + lift;
         text.write(v.slice(8));
         badge.write(v.slice(0, 5));
       });
