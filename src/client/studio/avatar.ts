@@ -93,7 +93,7 @@ export function avatar(parent: T.Group, index: number) {
       style,
       t,
       emote,
-      gaze,
+      emote === 5 ? 0 : gaze,
       standing?.rank === 1 && standing.score > 0,
     );
     for (const { s, foot, arm, upper } of sides) {
@@ -120,32 +120,37 @@ export function avatar(parent: T.Group, index: number) {
         arm.rotation.x = wipe ? -1.48 : -bounce;
       }
       if (emote === 1 && s > 0) {
-        arm.position.y = 1.61;
-        arm.rotation.z = Math.sin(t * 2) * 0.72;
+        arm.position.set(0.65, 1.38, 0.24);
+        arm.rotation.set(0, 0, 2.73 + Math.sin(t * 2) * 0.46);
       }
-      if (emote === 2) arm.position.set(s * (0.12 + 0.29 * bounce), 1.1, 0.5);
-      if (emote === 3) arm.position.set(s * 0.27, 0.91, 0.36);
-      if (emote === 4 || jump) arm.position.y = 1.58;
-      if (emote === 5 && s > 0) arm.position.set(0.04, 1.64, 0.5);
-      if (emote === 6 && s > 0) {
-        arm.position.set(0.39, 1.18, 0.51);
-        arm.rotation.x = -1.57;
+      if (emote === 2) {
+        arm.position.set(s * (0.33 + 0.16 * bounce), 1.05, 0.46);
+        arm.rotation.set(-1.5, 0, -s * 0.72);
       }
-      if (emote === 7) {
-        arm.position.set(s * 0.55, 1.26, 0.17);
-        arm.rotation.z = s * 1.12;
-      }
-      if (emote === 8 || emote === 4) {
-        arm.position.set(
-          s * (0.53 + 0.055 * Math.sin(t * 3)),
-          1.54 + 0.095 * Math.sin(t * 2 + s),
-          0.31,
-        );
-        arm.rotation.z = s * (2.72 + 0.34 * Math.sin(t * 3));
+      if (emote === 3) {
+        arm.position.set(s * 0.33, 0.91, 0.32);
+        arm.rotation.set(-1.75, 0, -s * 0.56);
       }
       if (emote === 5 && s > 0) {
-        arm.rotation.z = 2.5;
-        arm.position.set(0.174, 1.55, 0.506);
+        // Cradle the cheek below the visor, including when seated.
+        arm.position.set(0.39, 1.2, 0.53);
+        arm.rotation.set(0.2, 0, -2.73);
+      }
+      if (emote === 6 && s > 0) {
+        arm.position.set(0.39, 1.18, 0.51);
+        arm.rotation.set(-1.57, 0, 0);
+      }
+      if (emote === 7) {
+        arm.position.set(s * 0.51, 1.14, 0.23);
+        arm.rotation.set(0.55, 0, s * 1.98);
+      }
+      if (emote === 8 || emote === 4 || (jump && !emote)) {
+        arm.position.set(
+          s * (0.64 + 0.04 * Math.sin(t * 3)),
+          1.43 + 0.07 * Math.sin(t * 2 + s),
+          0.27,
+        );
+        arm.rotation.set(0, 0, s * (2.56 + 0.31 * Math.sin(t * 3)));
       }
       const shoulder = s * 0.336;
       const dx = arm.position.x - shoulder,
