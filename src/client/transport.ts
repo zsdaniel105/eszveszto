@@ -7,6 +7,7 @@ import type {
 export type Connection =
   "connecting" | "online" | "reconnecting" | "offline" | "expired" | "replaced";
 export interface Callbacks {
+  pose?: (id: string, pose: import("../shared/game").Pose) => void;
   state: (room: PublicRoom, playerId: string) => void;
   clock: (offset: number) => void;
   connection: (state: Connection) => void;
@@ -93,6 +94,10 @@ export class RoomConnection {
         return;
       }
       this.lastMessage = Date.now();
+      if (message.type === "pose") {
+        this.callbacks.pose?.(message.id, message.pose);
+        return;
+      }
       if (message.type === "state") {
         clearTimeout(this.handshake);
         this.retries = 0;
@@ -178,6 +183,10 @@ export class RoomConnection {
     ws.onerror = () => {
       /* onclose reports and retries network failures */
     };
+  }
+  move(pose: import("../shared/game").Pose) {
+    if (this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 4096)
+      this.ws.send(JSON.stringify({ type: "pose", ...pose }));
   }
   send(action: Action): Promise<void> {
     if (this.ws?.readyState !== WebSocket.OPEN || !this.lastMessage)

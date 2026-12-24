@@ -1,0 +1,311 @@
+import * as T from "three";
+import { characterById, type PublicRoom, type Pose } from "../../shared/game";
+import { floor } from "./floor";
+const gold = "#ffbf56",
+  red = "#b72941",
+  teal = "#157b81",
+  dark = "#241731",
+  wood = "#773f34";
+const cube = new T.BoxGeometry(),
+  ball = new T.SphereGeometry(0.5, 12, 8);
+const matte = new T.MeshLambertMaterial({ vertexColors: false });
+function part(
+  parent: T.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  color: string,
+  round = false,
+) {
+  const obj = new T.Mesh(
+    round ? ball : cube,
+    new T.MeshLambertMaterial({ color }),
+  );
+  obj.position.set(x, y, z);
+  obj.scale.set(w, h, d);
+  parent.add(obj);
+  return obj;
+}
+function sign(
+  parent: T.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = Math.max(96, Math.round((1024 * h) / w));
+  const ctx = canvas.getContext("2d")!,
+    map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const panel = new T.Mesh(
+    new T.PlaneGeometry(w, h),
+    new T.MeshBasicMaterial({ map }),
+  );
+  panel.position.set(x, y, z);
+  parent.add(panel);
+  let last = "";
+  return (label: string) => {
+    if (label === last) return;
+    last = label;
+    ctx.fillStyle = dark;
+    ctx.fillRect(0, 0, 1024, canvas.height);
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 12;
+    ctx.strokeRect(0, 0, 1024, canvas.height);
+    ctx.fillStyle = "#fff0bc";
+    ctx.font =
+      "italic 900 " + Math.floor(canvas.height * 0.58) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (label.length > 34) {
+      const words = label.split(" ");
+      const lines = [""];
+      for (const word of words) {
+        if (lines[lines.length - 1].length + word.length > 42) lines.push("");
+        lines[lines.length - 1] += " " + word;
+      }
+      ctx.font =
+        "bold " +
+        Math.min(49, Math.floor((canvas.height * 0.88) / lines.length)) +
+        "px sans-serif";
+      lines.forEach((l, i) =>
+        ctx.fillText(l, 512, (canvas.height * (i + 0.5)) / lines.length, 960),
+      );
+    } else ctx.fillText(label, 512, canvas.height / 2, 940);
+    map.needsUpdate = true;
+  };
+}
+export const obstacles = [
+  { x: -5, z: -2, w: 4, d: 1.3, h: 1.1 },
+  { x: 2.3, z: -5.4, w: 1, d: 1, h: 1.2 },
+  { x: 6, z: -5.85, w: 3.6, d: 1.5, h: 2.5 },
+  { x: 7, z: 0, w: 1.6, d: 4, h: 1.4 },
+  { x: 5, z: 0, w: 1.3, d: 2.7, h: 0.62 },
+  { x: -7.4, z: 2, w: 1, d: 3, h: 1.4 },
+];
+export function world() {
+  const scene = new T.Scene(),
+    fixed = new T.Group(),
+    lobby = new T.Group(),
+    stage = new T.Group();
+  scene.add(lobby, stage, new T.HemisphereLight(0xffefed, 0xbd93d4, 1.95));
+  const key = new T.DirectionalLight(0xffe5ce, 1.65);
+  key.position.set(4, 7, 4);
+  scene.add(key);
+  stage.visible = false;
+  scene.add(floor([]));
+  const box = (
+    ...args: Parameters<typeof part> extends [unknown, ...infer P] ? P : never
+  ) => part(fixed, ...args);
+  box(0, 6.05, 0, 16, 0.1, 14, dark);
+  box(0, 3, 7.05, 16, 6, 0.1, dark);
+  for (const s of [-1, 1]) {
+    box(s * 8.05, 3, 0, 0.1, 6, 14, "#493055");
+    box(s * 5, 3, -7.06, 6, 6, 0.12, dark);
+    box(s * 7.94, 5.6, 0, 0.05, 0.07, 14, gold);
+    box(s * 3.6, 5.93, 0, 0.15, 0.08, 12, "#fff0be");
+    for (let i = -5; i <= 5; i += 2)
+      box(s * 7.96, 3, i, 0.05, 3, 0.07, "#79eee0");
+    for (let i = 0; i < 5; i++)
+      box(
+        s * (2.83 + i * 0.23),
+        2.9,
+        -6.78,
+        0.22,
+        5.8,
+        0.32,
+        i % 2 ? red : "#801831",
+      );
+  }
+  box(0, 4.75, -7, 4, 2.5, 0.2, dark);
+  sign(scene, 0, 4.8, -6.49, 5.7, 1.1)("ÉSZVESZTŐ");
+  const ready = sign(lobby, 0, 3.85, -6.53, 3, 0.54);
+  scene.background = new T.Color("#ffdf94");
+  const doors = [-1, 1].map((s) => {
+    const g = new T.Group();
+    lobby.add(g);
+    g.position.z = -6.65;
+    part(g, 0, 1.75, 0, 1.99, 3.5, 0.15, teal);
+    part(g, 0, 2.45, 0.1, 0.8, 0.8, 0.11, gold, true);
+    part(g, 0, 2.45, 0.14, 0.69, 0.69, 0.11, dark, true);
+    part(g, -s * 0.79, 1.3, 0.13, 0.09, 0.48, 0.12, gold);
+    return g;
+  });
+  const shellSize = fixed.children.length;
+  box(-5, 0.53, -2, 4, 1.06, 1.3, wood);
+  box(-5, 1.08, -2, 4.1, 0.1, 1.4, gold);
+  box(-5, 1.56, -2, 1, 0.86, 0.76, "#dbb78c");
+  box(-5, 1.56, -1.6, 0.85, 0.65, 0.07, dark);
+  box(-4, 1.22, -1.7, 0.35, 0.23, 0.35, gold, true);
+  sign(lobby, -5.5, 3, -6.7, 3.2, 0.73)("RECEPCIÓ");
+  box(2.3, 0.56, -5.4, 1, 1.12, 1, gold);
+  box(2.3, 1.18, -5.4, 0.8, 0.38, 0.8, "#ff2437", true);
+  sign(lobby, 2.3, 0.68, -4.88, 0.85, 0.28)("READY");
+  for (let i = 0; i < 3; i++) {
+    const x = 4.8 + i * 1.2;
+    box(x, 1.17, -5.85, 1.13, 2.34, 1.5, [red, teal, "#ec5437"][i]);
+    box(x, 1.53, -5.07, 0.98, 0.98, 0.09, dark);
+    box(x, 0.93, -4.98, 1, 0.13, 0.32, gold);
+    sign(lobby, x, 2.14, -5.06, 1, 0.28)(["PIXEL", "KÁOSZ", "SODA"][i]);
+  }
+  box(7, 0.38, 0, 1.6, 0.76, 4, red);
+  box(7.6, 1, 0, 0.48, 1, 4, red);
+  for (let i = -1; i <= 1; i++)
+    box(7, 0.77, i * 1.28, 1.56, 0.21, 1.22, "#da4654");
+  box(5, 0.55, 0, 1.3, 0.14, 2.7, wood);
+  box(5, 0.26, 0, 0.72, 0.52, 1.5, wood);
+  box(5, 0.79, 0.4, 0.2, 0.34, 0.2, "#fff7cb");
+  box(-7.4, 0.66, 2, 1, 1.32, 3, wood);
+  box(-7.85, 2.36, 2, 0.12, 2, 2.7, "#81a3bc");
+  for (let i = 0; i < 8; i++)
+    box(-7.72, 3.34, 0.72 + i * 0.36, 0.17, 0.17, 0.17, gold, true);
+  const fan = new T.Group();
+  lobby.add(fan);
+  for (let i = 0; i < 3; i++) {
+    const blade = part(fan, 0, 5.45, 0, 0.26, 0.09, 1.6, gold);
+    blade.rotation.y = i * 2.094;
+    blade.translateZ(0.8);
+  }
+  box(0, 5.7, 0, 0.13, 0.6, 0.13, wood);
+  fixed.updateMatrixWorld();
+  for (const target of [scene, lobby])
+    for (const shape of [cube, ball]) {
+      const list = fixed.children.filter(
+        (o, index) =>
+          (target === scene) === index < shellSize &&
+          o instanceof T.Mesh &&
+          o.geometry === shape,
+      ) as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>[];
+      const batch = new T.InstancedMesh(shape, matte, list.length);
+      list.forEach((o, i) => {
+        batch.setMatrixAt(i, o.matrixWorld);
+        batch.setColorAt(i, o.material.color);
+      });
+      if (list.length) target.add(batch);
+    }
+  const screen = sign(stage, 0, 3.37, -6.39, 10, 2.05);
+  const backdrop = part(stage, 0, 2, -6.6, 5, 5, 0.05, dark);
+  backdrop.position.y = 2.5;
+  const poses = new Map<string, Pose>();
+  const slots = Array.from({ length: 8 }, (_, i) => {
+    const group = new T.Group(),
+      desk = new T.Group(),
+      body = new T.Group();
+    scene.add(group);
+    group.add(desk, body);
+    const shirt = part(
+      body,
+      0,
+      0.85,
+      0,
+      0.75,
+      1.35,
+      0.61,
+      [teal, red, gold, "#694aa1"][i % 4],
+      true,
+    );
+    part(body, 0, 1.62, 0, 0.74, 0.74, 0.74, "#ff996a", true);
+    for (const s of [-1, 1])
+      part(body, s * 0.13, 1.66, 0.347, 0.055, 0.098, 0.05, dark, true);
+    const arm = part(body, 0.36, 1.21, 0.33, 0.24, 0.26, 0.6, "#ff996a", true);
+    part(desk, 0, 0.55, 0.45, 1.61, 1.1, 0.76, teal);
+    for (let k = 0; k < 4; k++)
+      part(desk, (k - 1.5) * 0.35, 1.12, 0.64, 0.3, 0.13, 0.32, gold);
+    const label = sign(group, 0, 0.78, 0.85, 1.55, 0.42);
+    const hit = part(group, 0, 2, 0, 0.92, 0.64, 0.82, red, true);
+    const handle = part(hit, 0, -0.84, 0, 0.17, 1.4, 0.2, wood);
+    group.visible = false;
+    return { group, arm, shirt, body, desk, label, hit, handle };
+  });
+  return {
+    scene,
+    poses,
+    idle() {
+      doors.forEach((d, i) => (d.position.x = i ? 1 : -1));
+      ready("READY");
+    },
+    update(r: PublicRoom, id: string, now: number, opening: number) {
+      const g = r.game;
+      lobby.visible = !g;
+      stage.visible = !!g;
+      fan.rotation.y = now * 0.001;
+      doors.forEach(
+        (d, i) => (d.position.x = (i ? 1 : -1) * (1 + 2 * opening)),
+      );
+      ready(
+        opening
+          ? "ON AIR"
+          : r.countdown
+            ? "ON AIR · " + Math.max(0, Math.ceil((r.countdown - now) / 1000))
+            : "READY " +
+              r.players.filter((p) => p.ready).length +
+              "/" +
+              r.players.length,
+      );
+      if (g)
+        screen(
+          g.question?.prompt ??
+            (r.phase === "category-vote" ? "KATEGÓRIA" : "ÉSZVESZTŐ"),
+        );
+      slots.forEach(
+        ({ group, arm, shirt, desk, body, label, hit, handle }, i) => {
+          const p = r.players[i];
+          group.visible = !!p && (!!g || p.id !== id) && p.connected;
+          if (!group.visible) return;
+          shirt.material.color.set(characterById(p.character).color);
+          const rank = g?.ranking.find((a) => a.id === p.id);
+          const angle =
+            ((i - (r.players.length - 1) / 2) * Math.PI) /
+            Math.max(2, r.players.length);
+          const pose = poses.get(p.id);
+          if (g)
+            group.position.set(
+              5.8 * Math.sin(angle),
+              0,
+              -0.25 - 4 * Math.cos(angle),
+            );
+          else
+            group.position.lerp(
+              new T.Vector3(pose?.x ?? i - 3, pose?.y ?? 0, pose?.z ?? 4),
+              0.28,
+            );
+          group.rotation.y = g ? -angle * 0.42 : Math.PI + (pose?.yaw ?? 0);
+          desk.visible = !!g;
+          arm.position.y = g?.answeredPlayerIds.includes(p.id) ? 1.18 : 1.4;
+          label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
+          const a =
+            g?.sharedAttacks.filter(
+              (a) => a.targetId === p.id && a.outcome === "applied",
+            ) ?? [];
+          hit.visible =
+            a.length > 0 &&
+            (r.phase === "sabotage-reveal" ||
+              (r.phase === "question" && now - g!.startedAt < 3500));
+          if (hit.visible) {
+            const kind = a[Math.floor(now / 600) % a.length].abilityId;
+            hit.material.color.set(
+              {
+                freeze: "#81dcff",
+                ink: "#21142e",
+                slime: "#8dda32",
+                shuffle: gold,
+                roulette: "#aa8dce",
+                "upside-down": "#534456",
+              }[kind],
+            );
+            handle.visible = kind === "roulette";
+            hit.position.y = 1.97 + Math.abs(Math.sin(now * 0.006)) * 0.88;
+            hit.rotation.z = handle.visible ? 0.45 : 0;
+          }
+          body.rotation.z = hit.visible ? Math.sin(now * 0.025) * 0.15 : 0;
+        },
+      );
+    },
+  };
+}

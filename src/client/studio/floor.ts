@@ -2,7 +2,7 @@ import * as T from "three";
 import { platforms } from "./movement";
 
 // Bake the carpet, trim and soft contact shadows into one surface.
-export function floor() {
+export function floor(blocks = platforms) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 896;
@@ -25,7 +25,7 @@ export function floor() {
   ctx.shadowBlur = 22;
   ctx.shadowColor = "#110c23";
   ctx.fillStyle = "#19112b";
-  for (const p of platforms)
+  for (const p of blocks)
     ctx.fillRect(
       (p.x - p.w / 2) * 64,
       (p.z - p.d / 2) * 64,

@@ -112,7 +112,15 @@ export interface Player {
   joinedAt: number;
   disconnectedAt: number | null;
 }
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
 export interface PublicRoom {
+  studio?: boolean;
+  countdown?: number | null;
   mode: GameMode;
   hostRole: ConnectionRole;
   display: Display | null;
@@ -143,6 +151,7 @@ export type Action =
   | ({ type: "ice-tap" } & PhaseContext)
   | { type: "rematch"; sessionId: string; phaseId: string };
 export type ServerMessage =
+  | { type: "pose"; id: string; pose: Pose }
   | {
       type: "state";
       room: PublicRoom;

@@ -256,6 +256,7 @@ export function publicRoom(
       : viewer;
   const display = room.display;
   return {
+    ...(room.studio ? { studio: true, countdown: room.countdown ?? null } : {}),
     mode: room.mode,
     hostRole: room.hostRole,
     display: display
@@ -592,6 +593,8 @@ export function applyAction(
       });
       break;
     case "start":
+      if (room.studio)
+        throw new RoomError("AUTO_START", "A stúdió automatikusan indul.");
       if (room.players.length < 2 || room.players.length > MAX_PLAYERS)
         throw new RoomError(
           "PLAYER_COUNT",

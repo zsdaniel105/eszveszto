@@ -161,6 +161,7 @@ async function readInput(
     );
   return {
     role,
+    studio: input.studio === true && role === "player",
     credential: validateCredential(input.credential),
     ...(role === "player" && purpose !== "resume"
       ? {
