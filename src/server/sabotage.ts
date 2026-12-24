@@ -217,7 +217,12 @@ export function resolveSabotage(
     for (const fx of Object.values(s.effects)) {
       if (fx.counts.freeze) {
         fx.iceRequiredTaps = fx.counts.freeze > 1 ? 7 : 6;
-        fx.freezeUntil = questionStartsAt + 15000;
+        // Stacked hindrances overlap. Keep at least eleven seconds for answering.
+        fx.freezeUntil =
+          questionStartsAt +
+          (Object.values(fx.counts).reduce((sum, n) => sum + n, 0) > 1
+            ? 4000
+            : 15000);
       }
       // The studio uses the two legacy slots for blackout and hammer.
       if (fx.counts.roulette)

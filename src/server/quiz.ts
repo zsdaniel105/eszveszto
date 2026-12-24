@@ -694,6 +694,13 @@ export function publicQuiz(
       : null;
   return {
     votedPlayerIds: Object.keys(q.votes),
+    ...(room.studio
+      ? {
+          brokenIceIds: Object.keys(q.iceProgress).filter(
+            (id) => q.iceProgress[id].brokenAt != null,
+          ),
+        }
+      : {}),
     sharedAttacks:
       (display || room.studio) && q.sabotage?.resolved
         ? q.sabotage.attacks.map((a) => ({ ...a }))

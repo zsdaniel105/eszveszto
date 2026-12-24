@@ -280,6 +280,7 @@ export interface RoundResult {
 }
 export interface PublicGame extends PhaseContext {
   votedPlayerIds: string[];
+  brokenIceIds?: string[];
   sharedAttacks: AttackRecord[];
   startedAt: number;
   deadline: number | null;
