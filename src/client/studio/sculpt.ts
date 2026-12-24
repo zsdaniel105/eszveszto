@@ -259,51 +259,125 @@ export function portrait(root: T.Group, index: number) {
     tuft(side * 0.413, 0.119, -0.218, 0.105, 0.257, side * 0.146, 0.101);
     tuft(side * 0.31, -0.057, -0.303, 0.12, 0.235, side * 0.134, 0.087);
   }
+  // Closed rims overlap the forehead on both bare and haired heads.
+  // Dense, straight profile segments avoid spline overshoot on thin brims.
+  function hatShell(rings: [number, number][]) {
+    return new T.LatheGeometry(
+      rings.map(([r, y]) => new T.Vector2(r, y)),
+      44,
+    ).scale(1, 1, 0.96);
+  }
   const hat = sculpt();
   hat.add(
-    profile(
-      [
-        [0, 0.265],
-        [0.492, 0.262],
-        [0.444, 0.426],
-        [0.282, 0.583],
-        [0, 0.642],
-      ],
-      0.94,
-    ),
-    "#137f79",
+    hatShell([
+      [0, 0.185],
+      [0.46, 0.185],
+      [0.491, 0.19],
+      [0.508, 0.21],
+      [0.513, 0.246],
+      [0.508, 0.29],
+      [0.489, 0.365],
+      [0.451, 0.44],
+      [0.397, 0.505],
+      [0.328, 0.562],
+      [0.233, 0.605],
+      [0.128, 0.63],
+      [0, 0.642],
+    ]),
+    "#177f79",
   );
-  hat.oval(0, 0.287, 0.39, 0.83, 0.075, 0.54, "#0c5a57");
-  hat.oval(0, 0.646, 0, 0.089, 0.069, 0.089, cream);
-  hat.oval(0, 0.412, 0.428, 0.17, 0.16, 0.05, cream);
+  hat.add(
+    hatShell([
+      [0.45, 0.18],
+      [0.495, 0.18],
+      [0.511, 0.19],
+      [0.516, 0.211],
+      [0.514, 0.238],
+      [0.507, 0.249],
+      [0.483, 0.25],
+    ]),
+    "#105854",
+  );
+  // Curved peak, inset at its root so it stays connected in profile.
+  const peak = new T.SphereGeometry(1, 36, 12);
+  const edge = peak.attributes.position;
+  for (let i = 0; i < edge.count; i++) {
+    const x = edge.getX(i),
+      y = edge.getY(i),
+      z = edge.getZ(i);
+    edge.setXYZ(
+      i,
+      x * 0.468,
+      0.239 + 0.036 * y - 0.056 * x * x - 0.019 * z,
+      0.403 + 0.288 * z,
+    );
+  }
+  peak.computeVertexNormals();
+  hat.add(peak, "#106963");
+  hat.oval(0, 0.64, 0, 0.113, 0.061, 0.113, cream);
+  hat.add(
+    new T.CylinderGeometry(0.085, 0.085, 0.035, 22).rotateX(1.11),
+    cream,
+    0,
+    0.399,
+    0.451,
+  );
+  hat.oval(0, 0.409, 0.474, 0.062, 0.068, 0.026, "#e67a46");
   const top = sculpt();
   top.add(
-    profile(
-      [
-        [0, 0.294],
-        [0.506, 0.284],
-        [0.531, 0.335],
-        [0.358, 0.36],
-        [0.37, 0.72],
-        [0.388, 0.79],
-        [0, 0.793],
-      ],
-      0.92,
-    ),
-    "#282039",
+    hatShell([
+      [0, 0.184],
+      [0.46, 0.184],
+      [0.533, 0.197],
+      [0.563, 0.21],
+      [0.573, 0.23],
+      [0.566, 0.254],
+      [0.54, 0.268],
+      [0.473, 0.28],
+      [0.454, 0.305],
+      [0.403, 0.38],
+      [0.366, 0.51],
+      [0.389, 0.713],
+      [0.395, 0.749],
+      [0.383, 0.774],
+      [0.347, 0.788],
+      [0, 0.789],
+    ]),
+    "#302740",
   );
   top.add(
-    new T.CylinderGeometry(0.365, 0.37, 0.103, 20).scale(1, 1, 0.945),
-    "#ec6352",
-    0,
-    0.447,
+    hatShell([
+      [0.439, 0.301],
+      [0.464, 0.306],
+      [0.462, 0.329],
+      [0.413, 0.426],
+      [0.403, 0.441],
+      [0.36, 0.442],
+    ]),
+    "#ea604c",
   );
+  top.oval(0.218, 0.379, 0.367, 0.107, 0.107, 0.062, cream);
   const fringe = hair.build(face),
     bun = locks.build(face),
     specs = glasses.build(face),
     whiskers = stache.build(face),
     cap = hat.build(face),
     cylinder = top.build(face);
+  // Store two poses of the same hair mesh. Keep sideburns and nape in place.
+  const loose = fringe.geometry.attributes.position;
+  const tucked = loose.clone();
+  for (let i = 0; i < tucked.count; i++) {
+    const y = loose.getY(i);
+    const f = T.MathUtils.smoothstep(y, 0.155, 0.34);
+    tucked.setXYZ(
+      i,
+      loose.getX(i) * (1 - 0.22 * f),
+      y - Math.max(0, y - 0.19) * 0.39,
+      loose.getZ(i) * (1 - 0.22 * f),
+    );
+  }
+  fringe.geometry.morphAttributes.position = [tucked];
+  fringe.updateMorphTargets();
   const happy = sculpt();
   const eyes = [-1, 1].map((s) => {
     const eye = sculpt();
@@ -360,11 +434,7 @@ export function portrait(root: T.Group, index: number) {
     whiskers.visible = !!(style & 32);
     cap.visible = (style & 3) === 1;
     cylinder.visible = (style & 3) === 2;
-    fringe.scale.set(
-      1,
-      cap.visible || cylinder.visible ? 0.72 : 1,
-      cap.visible || cylinder.visible ? 0.94 : 1,
-    );
+    fringe.morphTargetInfluences![0] = cap.visible || cylinder.visible ? 1 : 0;
     prize.visible = leader;
     prize.position.y =
       (cylinder.visible ? 0.91 : bun.visible || cap.visible ? 0.805 : 0.652) +

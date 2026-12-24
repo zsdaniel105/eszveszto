@@ -1,3 +1,4 @@
+import { furnishLobby } from "./furniture";
 import { dressingMirror } from "./dressing";
 import { sculpt } from "./sculpt";
 import { buildClub, seat } from "./club";
@@ -144,29 +145,18 @@ export function world() {
     return g;
   });
   const shellSize = fixed.children.length;
-  box(-5, 0.53, -2, 4, 1.06, 1.3, wood);
-  box(-5, 1.08, -2, 4.1, 0.1, 1.4, gold);
-  box(-5, 1.56, -2, 1, 0.86, 0.76, "#dbb78c");
-  box(-5, 1.56, -1.6, 0.85, 0.65, 0.07, dark);
-  box(-4, 1.22, -1.7, 0.35, 0.23, 0.35, gold, true);
+  furnishLobby(lobby);
   sign(lobby, -5.5, 3, -6.7, 3.2, 0.73)("RECEPCIÓ");
-  box(2.3, 0.56, -5.4, 1, 1.12, 1, gold);
-  box(2.3, 1.18, -5.4, 0.8, 0.38, 0.8, "#ff2437", true);
   sign(lobby, 2.3, 0.68, -4.88, 0.85, 0.28)("READY");
-  for (let i = 0; i < 3; i++) {
-    const x = 4.8 + i * 1.2;
-    box(x, 1.17, -5.85, 1.13, 2.34, 1.5, [red, teal, "#ec5437"][i]);
-    box(x, 1.53, -5.07, 0.98, 0.98, 0.09, dark);
-    box(x, 0.93, -4.98, 1, 0.13, 0.32, gold);
-    sign(lobby, x, 2.14, -5.06, 1, 0.28)(["PIXEL", "KÁOSZ", "SODA"][i]);
-  }
-  box(7, 0.38, 0, 1.6, 0.76, 4, red);
-  box(7.6, 1, 0, 0.48, 1, 4, red);
-  for (let i = -1; i <= 1; i++)
-    box(7, 0.77, i * 1.28, 1.56, 0.21, 1.22, "#da4654");
-  box(5, 0.55, 0, 1.3, 0.14, 2.7, wood);
-  box(5, 0.26, 0, 0.72, 0.52, 1.5, wood);
-  box(5, 0.79, 0.4, 0.2, 0.34, 0.2, "#fff7cb");
+  for (let i = 0; i < 3; i++)
+    sign(
+      lobby,
+      4.8 + i * 1.2,
+      2.14,
+      -5.06,
+      1,
+      0.28,
+    )(["PIXEL", "KÁOSZ", "SODA"][i]);
   box(-7.4, 0.054, 2, 1, 0.108, 3, wood);
   box(-7.84, 1.58, 2, 0.18, 3.1, 3.12, gold);
   box(-7.741, 1.58, 2, 0.05, 2.91, 2.82, "#354962");

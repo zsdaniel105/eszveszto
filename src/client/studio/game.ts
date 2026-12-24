@@ -38,22 +38,30 @@ const gpu = debug
 
 const player = new Player();
 const root = document.querySelector("#root")!;
-root.innerHTML = `<aside><small>ÉSZVESZTŐ &nbsp; / &nbsp; 01</small>
-<h1>Észvesztő</h1>
+root.innerHTML = `<aside aria-label="Játékmenü">
+<header><span aria-hidden="true">?</span><h1>Észvesztő</h1></header>
+<nav aria-label="Menüpontok"><button aria-controls="roomPage">Szoba</button><button aria-controls="controlPage">Irányítás</button><button aria-controls="videoPage">Grafika</button></nav>
+<section id="roomPage">
 <div id="setup"><label>Név<input id="nick" maxlength="20"></label><label>Szobakód<input id="code" maxlength="7" placeholder="Üres = új szoba"></label><button id="join">Szoba nyitása / belépés</button><button id="resume" hidden>Visszacsatlakozás</button></div>
-<div id="settings" hidden><label>Kérdések<select id="count"><option>6</option><option>12</option><option>18</option></select></label><label>Nehézség<select id="difficulty"><option value="easy">Könnyed</option><option value="normal">Normál</option><option value="hard">Nehéz</option></select></label><button id="save">Mentés</button></div>
-<button id="start" hidden>Belépés →</button>
-<small>${/basic render|swiftshader|llvmpipe/i.test(gpu) ? "Szoftveres renderelés · Ellenőrizd a böngésző grafikus gyorsítását és indítsd újra." : ""}</small>
-<p>WASD · Mozgás &nbsp; Egér · Nézelődés<br>Shift · Sprint<br>Szóköz · Ugrás &nbsp; Esc · Szünet</p>
-<label>Grafika <select id="quality"><option value=".7">Alacsony</option><option value="1" selected>Közepes</option><option value="1.6">Magas</option></select></label>
-<label>Látószög <span id="degrees">72°</span><input id="fov" type="range" min="60" max="100" value="72"></label>
+<div id="settings" hidden><h2>Partibeállítások</h2><label>Kérdések<select id="count"><option>6</option><option>12</option><option>18</option></select></label><label>Nehézség<select id="difficulty"><option value="easy">Könnyed</option><option value="normal">Normál</option><option value="hard">Nehéz</option></select></label><button id="save">Beállítások mentése</button></div>
+</section>
+<section id="controlPage" hidden>
 <label>Egérérzékenység<input id="sense" type="range" min="25" max="250" value="100"></label>
 <label>Célkereszt<input id="reticle" type="range" min="3" max="16" value="7"></label>
 <label>Kameramozgás<input id="bob" type="checkbox" checked></label>
+<dl><dt>Mozgás</dt><dd>WASD</dd><dt>Sprint / ugrás</dt><dd>Shift / Szóköz</dd>
+<dt>Használat</dt><dd>E / bal klikk</dd><dt>Gesztusok</dt><dd>R</dd>
+<dt>Hang</dt><dd>M</dd><dt>Menü a lobbiban</dt><dd>Esc</dd></dl>
+</section>
+<section id="videoPage" hidden>
+<label>Minőség<select id="quality"><option value=".7">Alacsony</option><option value="1" selected>Közepes</option><option value="1.6">Magas</option></select></label>
+<label>Látószög <span id="degrees">72°</span><input id="fov" type="range" min="60" max="100" value="72"></label>
+<label>FPS kijelzés (F)<input id="fpsToggle" type="checkbox"></label>
 <label>Diagnosztika<input id="stats" type="checkbox"></label>
-<label>FPS kijelzés (F)<input type="checkbox"></label>
-<button id="leave">Kilépés</button><div role="alert"></div>
-<a href="/">Vissza a kvízhez</a></aside><output hidden></output><i hidden></i>`;
+<small>${/basic render|swiftshader|llvmpipe/i.test(gpu) ? "Szoftveres renderelés · Ellenőrizd a böngésző grafikus gyorsítását és indítsd újra." : ""}</small>
+</section>
+<div role="alert"></div><button id="start" hidden>Belépés →</button>
+<footer><button id="leave" hidden>Kilépés a szobából</button><a href="/">Vissza a kvízhez</a></footer></aside><output hidden></output><i hidden></i>`;
 root.insertBefore(canvas, root.firstChild);
 const menu = document.querySelector("aside")!;
 const start = document.querySelector<HTMLButtonElement>("#start")!;
@@ -61,9 +69,7 @@ const quality = document.getElementById(
   "quality",
 ) as unknown as HTMLSelectElement;
 const counter = document.querySelector("output")!;
-const toggle = document.querySelector<HTMLInputElement>(
-  "aside > label:last-of-type input",
-)!;
+const toggle = document.querySelector<HTMLInputElement>("#fpsToggle")!;
 const dot = document.querySelector("i")!;
 const error = document.querySelector("[role=alert]")!;
 const keys = new Set<string>();
@@ -291,8 +297,22 @@ try {
 const tools = document.createElement("div");
 tools.id = "invite";
 tools.hidden = true;
-tools.innerHTML = `<strong></strong><div><button>Kód másolása</button><button>Meghívólink</button></div><small></small><input readonly hidden aria-label="Másolható meghívó">`;
-menu.insertBefore(tools, start);
+tools.innerHTML = `<header><div>Szobakód<strong></strong></div><span></span></header><div><button>Kód másolása</button><button>Meghívólink</button></div><small role="status"></small><input readonly hidden aria-label="Másolható meghívó">`;
+const roomPage = document.getElementById("roomPage")!;
+roomPage.insertBefore(tools, settings);
+const leave = document.querySelector<HTMLButtonElement>("#leave")!;
+const tabs = menu.querySelectorAll<HTMLButtonElement>("nav button");
+function openPage(id = "roomPage") {
+  for (const tab of tabs) {
+    const panel = document.getElementById(tab.getAttribute("aria-controls")!)!;
+    panel.hidden = panel.id !== id;
+    tab.setAttribute("aria-pressed", String(!panel.hidden));
+  }
+  menu.scrollTop = 0;
+}
+for (const tab of tabs)
+  tab.onclick = () => openPage(tab.getAttribute("aria-controls")!);
+openPage();
 const invitation = new URLSearchParams(location.search)
   .get("room")
   ?.trim()
@@ -316,6 +336,7 @@ async function copyRoom(url: boolean) {
     if (active) warn(feedback.textContent);
   } catch {
     if (active) document.exitPointerLock();
+    openPage();
     fallback.value = value;
     fallback.hidden = false;
     fallback.focus();
@@ -357,6 +378,9 @@ function connect(session: Session) {
         room = undefined;
         social.mirror.close();
         tools.hidden = true;
+        leave.hidden = true;
+        settings.hidden = true;
+        openPage();
         document.exitPointerLock();
         menu.hidden = false;
         document.querySelector<HTMLElement>("#console")!.hidden = true;
@@ -398,14 +422,15 @@ function connect(session: Session) {
         cancelAnimationFrame(frame);
       }
       tools.hidden = !!next.game;
-      tools.querySelector("strong")!.textContent =
-        next.code +
-        "   ·   " +
+      tools.querySelector("strong")!.textContent = next.code;
+      tools.querySelector("span")!.textContent =
         next.players.filter((p) => p.ready && p.connected).length +
         "/" +
         next.players.length +
         " kész";
       if (first || room?.game) {
+        openPage();
+        leave.hidden = false;
         feedback.textContent = "C · kód   L · meghívólink";
         fallback.hidden = true;
       }
@@ -485,7 +510,7 @@ document.querySelector<HTMLButtonElement>("#save")!.onclick = () => {
   });
   settings.hidden = true;
 };
-document.querySelector<HTMLButtonElement>("#leave")!.onclick = async () => {
+leave.onclick = async () => {
   try {
     await link?.send({ type: "leave" });
     sessionStorage.removeItem("studio");
@@ -516,6 +541,7 @@ function interact() {
     case "host":
       count.value = String(room.settings.questionCount);
       difficulty.value = room.settings.difficulty;
+      openPage();
       settings.hidden = false;
       document.exitPointerLock();
       break;
@@ -790,6 +816,7 @@ function fail() {
     "Az egér rögzítése sikertelen. Nyisd meg a játékot külön lapon, és próbáld újra.";
 }
 start.onclick = () => {
+  openPage();
   settings.hidden = true;
   audio ??= new AudioContext();
   void audio.resume();

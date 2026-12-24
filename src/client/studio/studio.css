@@ -506,3 +506,250 @@ dialog select {
     margin: 4px 8px;
   }
 }
+
+/* Lobby menu */
+aside {
+  width: min(374px, 94vw);
+  max-width: none;
+  left: clamp(8px, 3vw, 58px);
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid #ffffff1c;
+  border-radius: 24px;
+  background: #171929fa;
+  box-shadow:
+    0 8px 0 #0f112499,
+    0 18px 52px #100a2080;
+  font-size: 14px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+aside header,
+aside footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+aside > header {
+  justify-content: start;
+  margin: 0 0 19px;
+}
+aside > header span {
+  display: grid;
+  place-items: center;
+  transform: rotate(-9deg);
+  width: 35px;
+  height: 35px;
+  border-radius: 12px;
+  background: #ffbd61;
+  color: #262036;
+  box-shadow: 0 3px #c47944;
+  font: 1000 25px system-ui;
+}
+aside h1 {
+  font-size: 27px;
+  letter-spacing: -1px;
+  margin: 0;
+}
+aside h2 {
+  font-size: 15px;
+  margin: 18px 0 10px;
+  color: #fff0da;
+}
+aside nav {
+  display: flex;
+  padding: 4px;
+  border-radius: 14px;
+  background: #0e1020;
+  margin-bottom: 18px;
+}
+aside nav button {
+  padding: 10px 0;
+  margin: 0;
+  background: none;
+  color: #b7bccf;
+  font-size: 14px;
+}
+aside nav button[aria-pressed="true"] {
+  background: #92e5cb;
+  color: #142633;
+  border-radius: 10px;
+}
+aside button:focus-visible,
+aside select:focus-visible,
+aside input:focus-visible {
+  outline: 3px solid #fff1bb;
+  outline-offset: 2px;
+}
+aside button:hover {
+  filter: brightness(1.11);
+}
+aside label {
+  gap: 8px;
+  min-height: 32px;
+  font-weight: 600;
+  color: #e3e4f3;
+}
+aside select,
+aside input:not([type="checkbox"], [type="range"]) {
+  background: #30354d;
+  border: 1px solid #464966;
+  padding: 9px 11px;
+  border-radius: 10px;
+  color: #fff;
+  font: inherit;
+  min-width: 0;
+  width: 46%;
+  box-sizing: border-box;
+}
+aside input[type="range"] {
+  width: 41%;
+}
+aside input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #92e5cb;
+}
+aside dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 9px;
+  color: #bdc1d3;
+  border-top: 1px solid #ffffff1f;
+  padding-top: 15px;
+}
+aside dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 750;
+  color: #ffdfae;
+}
+aside #invite {
+  padding: 14px;
+  border: 1px solid #83e8d426;
+  background: #203739;
+  border-radius: 16px;
+}
+#invite header {
+  font-weight: 600;
+  color: #acd2c8;
+  font-size: 13px;
+}
+#invite strong {
+  display: block;
+  color: #fff6e0;
+  letter-spacing: 0.08em;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+#invite span {
+  color: #9defd6;
+  font-weight: 800;
+}
+#invite button,
+#save,
+#resume {
+  background: #34405a;
+  color: #fff4de;
+  border-radius: 10px;
+  font-weight: 700;
+  margin: 8px 0 0;
+  padding: 11px 4px;
+}
+#invite button {
+  background: #345654;
+  font-size: 13px;
+}
+#invite small {
+  display: block;
+  margin-top: 9px;
+  font-size: 12px;
+  color: #b3ded3;
+}
+#invite small:empty {
+  display: none;
+}
+#invite input[readonly] {
+  width: 100%;
+  margin-top: 8px;
+}
+#start,
+#join {
+  border-radius: 13px;
+  margin: 17px 0 6px;
+  font-size: 16px;
+  box-shadow: 0 4px #bd7040;
+}
+aside footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #ffffff17;
+  flex-wrap: wrap;
+}
+aside footer a,
+#leave {
+  color: #b8bccd;
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+}
+#leave {
+  width: auto;
+  padding: 0;
+  background: none;
+  color: #ffab98;
+  margin: 0;
+}
+aside footer a:hover,
+#leave:hover {
+  text-decoration: underline;
+}
+aside [role="alert"]:not(:empty) {
+  margin-top: 10px;
+  color: #ffb497;
+}
+body:has(aside:not([hidden])) #corner {
+  display: none;
+}
+@media (max-height: 620px) {
+  aside {
+    padding: 14px;
+  }
+  aside > header {
+    margin-bottom: 10px;
+  }
+  aside nav {
+    margin-bottom: 10px;
+  }
+  aside label {
+    margin: 7px 0;
+  }
+  aside footer {
+    margin-top: 12px;
+    padding-top: 8px;
+  }
+}
+aside:not([hidden]) + output {
+  top: 6px;
+  left: auto;
+  right: 10px;
+  max-width: min(46vw, 620px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+@media (max-height: 680px) {
+  aside #invite {
+    padding: 10px;
+  }
+  aside h2 {
+    margin-top: 12px;
+  }
+  aside footer {
+    margin-top: 10px;
+  }
+  #save {
+    margin: 0;
+  }
+}
