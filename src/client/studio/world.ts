@@ -1,3 +1,4 @@
+import { effects } from "./chaos";
 import { avatar } from "./avatar";
 import * as T from "three";
 import { type PublicRoom, type Pose } from "../../shared/game";
@@ -209,19 +210,54 @@ export function world() {
     const tag = new T.Group();
     group.add(tag);
     const label = sign(tag, 0, 2.64, 0, 1.72, 0.39);
-    const hit = part(group, 0, 2, 0, 0.92, 0.64, 0.82, red, true);
-    const handle = part(hit, 0, -0.84, 0, 0.17, 1.4, 0.2, wood);
+    const effect = effects(group);
+    const halo = new T.Mesh(
+      new T.TorusGeometry(0.83, 0.045, 6, 32),
+      new T.MeshBasicMaterial({ color: 0xffdc58 }),
+    );
+    halo.position.y = 1.44;
+    halo.scale.y = 1.2;
+    group.add(halo);
     group.visible = false;
-    return { tag, group, animate, body, desk, label, hit, handle };
+    return { tag, group, animate, body, desk, label, halo, effect };
   });
   return {
     scene,
     poses,
+    target(r: PublicRoom, camera: T.Camera, x: number, y: number) {
+      camera.updateMatrixWorld();
+      const ray = new T.Raycaster();
+      ray.setFromCamera(
+        new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
+        camera,
+      );
+      return r.players.find((p, i) => {
+        const slot = slots[i];
+        return (
+          slot.group.visible &&
+          r.game?.sabotage?.targets.some((t) => t.id === p.id && t.connected) &&
+          ray.ray.intersectsBox(
+            new T.Box3().setFromCenterAndSize(
+              slot.group.position.clone().add(new T.Vector3(0, 1.44, 0)),
+              new T.Vector3(1.78, 2.9, 1.2),
+            ),
+          )
+        );
+      });
+    },
+
     idle() {
       doors.forEach((d, i) => (d.position.x = i ? 1 : -1));
       ready("READY");
     },
-    update(r: PublicRoom, id: string, now: number, opening: number) {
+    update(
+      r: PublicRoom,
+      id: string,
+      now: number,
+      opening: number,
+      aiming = false,
+      hover = "",
+    ) {
       const g = r.game;
       lobby.visible = !g;
       stage.visible = !!g;
@@ -255,13 +291,14 @@ export function world() {
           view.z - distance * Math.cos(view.yaw),
         );
       }
+      mount.visible = !aiming;
       if (g)
         screen(
           g.question?.prompt ??
             (r.phase === "category-vote" ? "KATEGÓRIA" : "ÉSZVESZTŐ"),
         );
       slots.forEach(
-        ({ tag, group, animate, desk, body, label, hit, handle }, i) => {
+        ({ tag, group, animate, desk, body, label, halo, effect }, i) => {
           const p = r.players[i];
           group.visible = !!p && p.id !== id && p.connected;
           if (!group.visible) return;
@@ -271,7 +308,19 @@ export function world() {
             ((i - (r.players.length - 1) / 2) * Math.PI) /
             Math.max(2, r.players.length);
           const pose = poses.get(p.id);
-          if (g)
+          if (aiming) {
+            const candidates = r.players.filter(
+              (candidate) => candidate.id !== id && candidate.connected,
+            );
+            const slot = candidates.findIndex(
+              (candidate) => candidate.id === p.id,
+            );
+            group.position.set(
+              (slot - (candidates.length - 1) / 2) * 1.97,
+              0,
+              -1.4,
+            );
+          } else if (g)
             group.position.set(
               6.8 * Math.sin(angle * 0.86),
               0,
@@ -285,35 +334,29 @@ export function world() {
           group.rotation.y = g
             ? Math.PI + angle * 0.86
             : Math.PI + (pose?.yaw ?? 0);
+          if (aiming) group.rotation.y = 0;
+          halo.visible = aiming && hover === p.id;
           desk.visible = !!g;
           animate(p, pose, g, now);
-          tag.rotation.y = -group.rotation.y + (g ? seat(r, id).yaw : 0);
+          tag.rotation.y = aiming
+            ? 0
+            : -group.rotation.y + (g ? seat(r, id).yaw : 0);
           label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
-          const a =
-            g?.sharedAttacks.filter(
-              (a) => a.targetId === p.id && a.outcome === "applied",
-            ) ?? [];
-          hit.visible =
-            a.length > 0 &&
-            (r.phase === "sabotage-reveal" ||
-              (r.phase === "question" && now - g!.startedAt < 3500));
-          if (hit.visible) {
-            const kind = a[Math.floor(now / 600) % a.length].abilityId;
-            hit.material.color.set(
-              {
-                freeze: "#81dcff",
-                ink: "#21142e",
-                slime: "#8dda32",
-                shuffle: gold,
-                roulette: "#aa8dce",
-                "upside-down": "#534456",
-              }[kind],
-            );
-            handle.visible = kind === "roulette";
-            hit.position.y = 1.97 + Math.abs(Math.sin(now * 0.006)) * 0.88;
-            hit.rotation.z = handle.visible ? 0.45 : 0;
-          }
-          body.rotation.z = hit.visible ? Math.sin(now * 0.025) * 0.15 : 0;
+          const squash = effect(r, p.id, now);
+          body.scale.set(1 + squash * 0.28, 1 - squash * 0.47, 1);
+          body.rotation.z = squash * 0.16;
+          desk.children.slice(1).forEach((key, k) => {
+            const t = g ? (now - g.startedAt) / 1000 : 0;
+            const swap =
+              r.phase === "question" &&
+              t < 1.6 &&
+              g?.sharedAttacks.some(
+                (a) => a.targetId === p.id && a.abilityId === "shuffle",
+              );
+            key.position.y = 1.12 + (swap ? 0.5 * Math.sin(t * 1.96) : 0);
+            key.position.x =
+              (k - 1.5) * 0.35 * (swap ? Math.cos(t * 3.927) : 1);
+          });
         },
       );
     },
