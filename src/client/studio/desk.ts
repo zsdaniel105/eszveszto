@@ -1,3 +1,4 @@
+import { sculpt } from "./sculpt";
 import { model } from "./chaos";
 import type { AbilityId } from "../../shared/sabotage";
 import { surface } from "./surface";
@@ -34,6 +35,62 @@ export function createDesk(
     return m;
   }
   const shell = block(0, -0.04, -0.11, 1.84, 0.832, 0.22, 0x27736f);
+  // Wrapped side rails and recessed instrument surrounds leave the hit plane unchanged.
+  const hardware = sculpt();
+  function trimPart(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    r: number,
+    tint: string,
+  ) {
+    hardware.add(new RoundedBoxGeometry(w, h, d, 2, r), tint, x, y, z);
+  }
+  trimPart(0, -0.043, -0.175, 1.922, 0.886, 0.148, 0.073, "#123343");
+  trimPart(0, -0.043, -0.123, 1.93, 0.884, 0.071, 0.035, "#f4b365");
+  for (const side of [-1, 1]) {
+    trimPart(
+      side * 0.936,
+      -0.044,
+      -0.046,
+      0.108,
+      0.879,
+      0.173,
+      0.053,
+      "#ac5939",
+    );
+    trimPart(
+      side * 0.941,
+      -0.044,
+      0.026,
+      0.062,
+      0.779,
+      0.042,
+      0.021,
+      "#dc8652",
+    );
+    for (const y of [-0.384, 0.299])
+      hardware.add(
+        new T.CylinderGeometry(0.016, 0.016, 0.009, 10).rotateX(Math.PI / 2),
+        "#ffcf82",
+        side * 0.939,
+        y,
+        0.047,
+      );
+  }
+  trimPart(0, 0.316, 0.001, 1.731, 0.057, 0.008, 0.004, "#12303e");
+  trimPart(0, -0.365, 0.001, 1.089, 0.143, 0.012, 0.006, "#da9352");
+  trimPart(0, -0.365, 0.004, 1.067, 0.128, 0.009, 0.004, "#112839");
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.43;
+    trimPart(x, -0.135, 0.003, 0.415, 0.249, 0.032, 0.016, "#102d39");
+    trimPart(x, -0.135, 0.017, 0.397, 0.218, 0.015, 0.007, "#a36438");
+    trimPart(x, 0.142, -0.007, 0.422, 0.283, 0.03, 0.015, "#112f3d");
+  }
+  hardware.build(scene);
   const wear = document.createElement("canvas");
   wear.width = 512;
   wear.height = 256;
@@ -150,8 +207,7 @@ export function createDesk(
   }
   const slots = Array.from({ length: 4 }, (_, i) => {
     const x = (i - 1.5) * 0.43;
-    block(x, -0.135, 0.004, 0.41, 0.241, 0.023, 0x123344);
-    block(x, 0.142, -0.007, 0.422, 0.283, 0.03, 0x143941);
+
     const key = block(x, -0.88, 0.17, 0.378, 0.198, 0.078, 0xffae3b);
     const text = display(x, 0.142, 0.395, 0.25, 480, 224);
     const badge = display(x, -0.135, 0.11, 0.105, 220, 160);

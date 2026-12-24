@@ -1,3 +1,4 @@
+import { sculpt } from "./sculpt";
 import { buildClub, seat } from "./club";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { effects } from "./chaos";
@@ -194,15 +195,63 @@ export function world() {
       if (list.length) lobby.add(batch);
     }
   const screen = buildClub(stage);
-  const counterShape = new RoundedBoxGeometry(1.68, 1.08, 0.83, 2, 0.13);
-  const positions = counterShape.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    const y = positions.getY(i);
-    positions.setX(i, positions.getX(i) * (0.92 + 0.14 * y));
-    positions.setZ(i, positions.getZ(i) * (0.91 + 0.16 * y) + y * 0.09);
+  // Bake the fixed parts once for all seats. Moving keys stay independent.
+  const bodywork = sculpt();
+  function casing(
+    w: number,
+    h: number,
+    d: number,
+    r: number,
+    y: number,
+    z: number,
+    color: string,
+    x = 0,
+  ) {
+    bodywork.add(new RoundedBoxGeometry(w, h, d, 2, r), color, x, y, z);
   }
-  counterShape.computeVertexNormals();
-  const counterMaterial = new T.MeshLambertMaterial({ color: 0x24736f });
+  const plinth = new RoundedBoxGeometry(1.49, 0.85, 0.71, 3, 0.149);
+  const vertices = plinth.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const y = vertices.getY(i);
+    vertices.setX(i, vertices.getX(i) * (0.9 + 0.23 * y));
+    vertices.setZ(i, vertices.getZ(i) * (0.94 + 0.136 * y));
+  }
+  plinth.computeVertexNormals();
+  bodywork.add(plinth, "#1c6768", 0, 0.516, 0.75);
+  casing(1.423, 0.155, 0.808, 0.074, 0.096, 0.75, "#122f40");
+  casing(1.37, 0.052, 0.756, 0.024, 0.17, 0.75, "#de9553");
+  casing(1.701, 0.169, 0.932, 0.084, 0.906, 0.75, "#163b46");
+  casing(1.716, 0.051, 0.936, 0.025, 0.974, 0.75, "#ffbe67");
+  casing(1.77, 0.121, 0.956, 0.06, 1.038, 0.75, "#338983");
+  casing(1.618, 0.415, 0.138, 0.066, 0.71, 1.129, "#ffbc65");
+  casing(1.57, 0.372, 0.119, 0.058, 0.71, 1.161, "#172137");
+  for (const side of [-1, 1]) {
+    casing(0.109, 0.233, 0.827, 0.054, 1.015, 0.737, "#b46441", side * 0.84);
+    for (let j = 0; j < 4; j++)
+      casing(
+        0.035,
+        0.201,
+        0.046,
+        0.017,
+        0.352,
+        1.089,
+        "#113842",
+        side * (0.35 + 0.069 * j),
+      );
+  }
+  for (let i = 0; i < 4; i++)
+    casing(0.338, 0.048, 0.383, 0.024, 1.1, 0.64, "#153345", (i - 1.5) * 0.35);
+  for (let i = 0; i < 3; i++)
+    bodywork.add(
+      new T.OctahedronGeometry(0.058, 0),
+      "#ffbf60",
+      (i - 1) * 0.139,
+      0.357,
+      1.102,
+    );
+  const counter = bodywork.build(new T.Group());
+  const keyShape = new RoundedBoxGeometry(0.298, 0.116, 0.312, 3, 0.051);
+  const keyFinish = new T.MeshPhongMaterial({ color: 0xffb046, shininess: 19 });
   const poses = new Map<string, Pose>();
   const slots = Array.from({ length: 8 }, (_, i) => {
     const group = new T.Group(),
@@ -211,21 +260,21 @@ export function world() {
     scene.add(group);
     group.add(desk, body);
     const animate = avatar(body, i);
-    const counter = new T.Mesh(counterShape, counterMaterial);
-    counter.position.set(0, 0.55, 0.74);
-    desk.add(counter);
-    part(desk, 0, 0.98, 0.76, 1.69, 0.054, 0.8, "#e4a556");
+    desk.add(counter.clone());
+    const buttons = Array.from({ length: 4 }, () => {
+      const key = new T.Mesh(keyShape, keyFinish);
+      desk.add(key);
+      return key;
+    });
     const chair = new T.Group();
     group.add(chair);
     part(chair, 0, 0.28, 0, 0.21, 0.56, 0.21, dark);
     part(chair, 0, 0.54, 0, 1.05, 0.26, 0.94, red, true);
     part(chair, 0, 0.92, -0.38, 1.05, 1, 0.28, red, true);
 
-    for (let k = 0; k < 4; k++)
-      part(desk, (k - 1.5) * 0.35, 1.12, 0.64, 0.3, 0.13, 0.32, gold);
     const tag = new T.Group();
     group.add(tag);
-    const label = sign(tag, 0, 2.64, 0, 1.72, 0.39);
+    const label = sign(tag, 0, 2.64, 0, 1.465, 0.295);
     const effect = effects(group);
     const halo = new T.Mesh(
       new T.TorusGeometry(0.83, 0.045, 6, 32),
@@ -235,7 +284,18 @@ export function world() {
     halo.scale.y = 1.2;
     group.add(halo);
     group.visible = false;
-    return { chair, tag, group, animate, body, desk, label, halo, effect };
+    return {
+      buttons,
+      chair,
+      tag,
+      group,
+      animate,
+      body,
+      desk,
+      label,
+      halo,
+      effect,
+    };
   });
   return {
     scene,
@@ -308,7 +368,18 @@ export function world() {
       screen(r, now, aiming, offer);
       slots.forEach(
         (
-          { chair, tag, group, animate, desk, body, label, halo, effect },
+          {
+            buttons,
+            chair,
+            tag,
+            group,
+            animate,
+            desk,
+            body,
+            label,
+            halo,
+            effect,
+          },
           i,
         ) => {
           const p = r.players[i];
@@ -335,8 +406,8 @@ export function world() {
           }
           halo.visible = aiming && hover === p.id;
           chair.visible = desk.visible = !!g;
-          tag.position.y = g && !aiming ? -1.85 : 0;
-          tag.position.z = g && !aiming ? 1.17 : 0;
+          tag.position.y = g && !aiming ? -1.93 : 0;
+          tag.position.z = g && !aiming ? 1.226 : 0;
           const alarmed = aiming && hover === p.id;
           const focus = alarmed
             ? id
@@ -365,7 +436,7 @@ export function world() {
           const squash = effect(r, p.id, now);
           body.scale.set(1 + squash * 0.28, 1 - squash * 0.47, 1);
           body.rotation.z = squash * 0.16;
-          desk.children.slice(2).forEach((key, k) => {
+          buttons.forEach((key, k) => {
             const t = g ? (now - g.startedAt) / 1000 : 0;
             const swap =
               r.phase === "question" &&
@@ -373,7 +444,7 @@ export function world() {
               g?.sharedAttacks.some(
                 (a) => a.targetId === p.id && a.abilityId === "shuffle",
               );
-            key.position.y = 1.12 + (swap ? 0.5 * Math.sin(t * 1.96) : 0);
+            key.position.y = 1.158 + (swap ? 0.5 * Math.sin(t * 1.96) : 0);
             key.position.x =
               (k - 1.5) * 0.35 * (swap ? Math.cos(t * 3.927) : 1);
           });

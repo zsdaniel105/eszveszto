@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -71,8 +72,8 @@ const cream = "#ffe5b0",
   skin = "#ffa572";
 export function portrait(root: T.Group, index: number) {
   const face = new T.Group();
-  face.position.y = 1.59;
-  face.scale.set([1, 0.935, 1.075][index % 3], [1, 1.06, 0.94][index % 3], 1);
+  face.position.y = 1.625;
+  face.scale.set(1.115, 1.065, 1.07);
   const crown = sculpt();
   crown.add(new T.CylinderGeometry(0.235, 0.197, 0.097, 14), "#ffb92c");
   for (let i = 0; i < 6; i++) {
@@ -84,31 +85,60 @@ export function portrait(root: T.Group, index: number) {
   const prize = crown.build(face);
 
   root.add(face);
-  const hairColor = ["#46293a", "#843c27", "#34243e", "#c46431"][index % 4];
+  const hairColor = ["#613a31", "#a55432", "#412b38", "#905131"][index % 4];
   const base = sculpt();
-  base.add(
-    profile(
-      [
-        [0, -0.414],
-        [0.24, -0.39],
-        [0.423, -0.265],
-        [0.48, -0.07],
-        [0.457, 0.2],
-        [0.33, 0.39],
-        [0, 0.47],
-      ],
-      0.91,
-    ),
-    skin,
+  // Dense rings around the cheeks allow the blush to follow the face without decals.
+  const outline = new T.SplineCurve(
+    [
+      [0, -0.418],
+      [0.235, -0.387],
+      [0.405, -0.265],
+      [0.475, -0.118],
+      [0.469, 0.133],
+      [0.389, 0.324],
+      [0.219, 0.437],
+      [0, 0.476],
+    ].map(([x, y]) => new T.Vector2(x, y)),
   );
-  base.oval(0, -0.035, 0.44, 0.099, 0.088, 0.077, "#f18d58");
+  const head = new T.LatheGeometry(outline.getPoints(34), 44).scale(1, 1, 0.93);
+  const pos = head.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i);
+    if (pos.getZ(i) > 0)
+      pos.setZ(
+        i,
+        pos.getZ(i) +
+          0.014 *
+            Math.exp(
+              -(
+                ((Math.abs(x) - 0.232) / 0.13) ** 2 +
+                ((y + 0.106) / 0.11) ** 2
+              ),
+            ),
+      );
+  }
+  head.computeVertexNormals();
+  base.add(head, "#ffbc91");
+  base.oval(0, -0.039, 0.448, 0.106, 0.077, 0.074, "#ff9e76");
   const glasses = sculpt(),
     stache = sculpt(),
     locks = sculpt();
   for (const s of [-1, 1]) {
     base.oval(0.466 * s, -0.027, 0, 0.18, 0.218, 0.145, skin);
     base.oval(0.497 * s, -0.024, 0.066, 0.07, 0.117, 0.025, "#df7256");
-    base.oval(0.242 * s, -0.098, 0.37, 0.135, 0.05, 0.034, "#f18568");
+    for (let j = 0; j < 3; j++) {
+      const x = 0.202 + j * 0.03;
+      base.oval(
+        s * x,
+        -0.091 + (j % 2) * 0.027,
+        0.93 * Math.sqrt(0.475 ** 2 - x * x) + 0.012,
+        0.015,
+        0.015,
+        0.015,
+        "#d77757",
+      );
+    }
     base.line(
       [
         [s * 0.094, 0.17, 0.398],
@@ -164,57 +194,70 @@ export function portrait(root: T.Group, index: number) {
     0.013,
     brown,
   );
-  base.build(face);
+  const cheeks = base.build(face).geometry.attributes;
+  const blush = new T.Color("#fa7770"),
+    pigment = new T.Color();
+  for (let i = 0; i < cheeks.position.count; i++) {
+    const x = Math.abs(cheeks.position.getX(i)),
+      y = cheeks.position.getY(i);
+    if (cheeks.position.getZ(i) < 0.27) continue;
+    const weight =
+      0.67 *
+      Math.exp(-(((x - 0.233) / 0.112) ** 2 + ((y + 0.101) / 0.078) ** 2));
+    pigment.fromBufferAttribute(cheeks.color, i).lerp(blush, weight);
+    cheeks.color.setXYZ(i, pigment.r, pigment.g, pigment.b);
+  }
   const hair = sculpt();
-  hair.add(
-    profile(
-      [
-        [0, 0.18],
-        [0.424, 0.169],
-        [0.485, 0.244],
-        [0.371, 0.446],
-        [0, 0.544],
-      ],
-      0.91,
-    ),
-    hairColor,
-    0,
-    0,
-    -0.069,
-  );
-  for (let i = 0; i < 4; i++)
-    hair.oval(
-      0.152 * i - 0.225,
-      0.326 + 0.043 * Math.cos(i),
-      0.27,
-      0.318,
-      0.186,
-      0.24,
-      hairColor,
-      0.52,
-    );
-  locks.oval(0.19, 0.49, -0.175, 0.51, 0.47, 0.5, hairColor);
-  locks.oval(0.16, 0.399, -0.145, 0.48, 0.15, 0.51, "#f7b84c");
-  for (const s of [-1, 1]) {
-    hair.line(
-      [
-        [s * 0.415, 0.075, 0.127],
-        [s * 0.435, 0.248, 0.2],
-        [s * 0.315, 0.401, 0.218],
-        [s * 0.1, 0.468, 0.158],
-      ],
-      0.046,
-      hairColor,
-    );
-    hair.line(
-      [
-        [s * 0.302, 0.344, 0.255],
-        [s * 0.227, 0.418, 0.28],
-        [s * 0.13, 0.455, 0.227],
-      ],
-      0.011,
-      index % 2 ? "#bf7843" : "#794659",
-    );
+  // A continuous hairline drops behind the ears and rolls under at the nape.
+  const capShape = new T.SphereGeometry(1, 36, 24);
+  const vertices = capShape.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i),
+      y = vertices.getY(i),
+      z = vertices.getZ(i);
+    const edge = T.MathUtils.smoothstep(z, -0.55, 0.67);
+    const low = -0.36 + 0.57 * edge;
+    const u = (1 - y) * 0.5;
+    const h = 0.555 - (0.555 - low) * u;
+    const radius =
+      Math.sqrt(Math.max(0, 1 - ((h - 0.03) / 0.527) ** 2)) *
+      T.MathUtils.smoothstep(1 - u, 0, 0.065);
+    const r = radius / (Math.hypot(x, z) || 1);
+    vertices.setXYZ(i, x * r * 0.518, h, z * r * 0.5 - 0.044);
+  }
+  capShape.computeVertexNormals();
+  hair.add(capShape, hairColor);
+  // Curved, tapered locks share one silhouette with the cap.
+  function tuft(
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    length: number,
+    sweep: number,
+    depth: number,
+  ) {
+    const lock = new T.SphereGeometry(1, 14, 12),
+      v = lock.attributes.position;
+    for (let j = 0; j < v.count; j++) {
+      const u = (1 - v.getY(j)) / 2;
+      v.setXYZ(
+        j,
+        v.getX(j) * width * (1.24 - 0.83 * u) + sweep * u * u,
+        -length * u,
+        v.getZ(j) * depth * (1.2 - 0.64 * u) + 0.141 * Math.sin(u * 2.25),
+      );
+    }
+    lock.computeVertexNormals();
+    hair.add(lock, hairColor, x, y, z);
+  }
+  tuft(-0.114, 0.502, 0.253, 0.202, 0.31, 0.241, 0.12);
+  tuft(0.157, 0.471, 0.227, 0.144, 0.273, 0.133, 0.116);
+  tuft(-0.273, 0.409, 0.191, 0.133, 0.302, 0.02, 0.125);
+  for (const side of [-1, 1]) {
+    tuft(side * 0.388, 0.316, 0.104, 0.094, 0.365, side * 0.018, 0.081);
+    tuft(side * 0.413, 0.119, -0.218, 0.105, 0.257, side * 0.146, 0.101);
+    tuft(side * 0.31, -0.057, -0.303, 0.12, 0.235, side * 0.134, 0.087);
   }
   const hat = sculpt();
   hat.add(
@@ -261,19 +304,49 @@ export function portrait(root: T.Group, index: number) {
     whiskers = stache.build(face),
     cap = hat.build(face),
     cylinder = top.build(face);
+  const happy = sculpt();
   const eyes = [-1, 1].map((s) => {
     const eye = sculpt();
-    eye.oval(0, 0, 0, 0.083, 0.139, 0.06, "#23152c");
-    eye.oval(-0.012, 0.032, 0.031, 0.022, 0.026, 0.01, "#fff9ea");
+    eye.oval(0, 0, 0, 0.098, 0.14, 0.064, "#241b2d");
+    eye.oval(-0.014, 0.027, 0.03, 0.029, 0.032, 0.012, "#fff9e1");
+    eye.oval(0.017, -0.028, 0.028, 0.012, 0.012, 0.01, "#e1ab83");
     const m = eye.build(face);
-    m.position.set(s * 0.164, 0.038, 0.413);
+    m.position.set(s * 0.164, 0.029, 0.417);
+    happy.line(
+      [
+        [s * 0.093, 0.013, 0.439],
+        [s * 0.15, 0.065, 0.421],
+        [s * 0.211, 0.042, 0.396],
+        [s * 0.225, 0.012, 0.39],
+      ],
+      0.016,
+      "#261c29",
+    );
     return m;
   });
+  const squint = happy.build(face);
   const grin = sculpt();
-  grin.oval(0, 0, 0, 0.173, 0.128, 0.037, brown);
-  grin.oval(0, -0.034, 0.015, 0.105, 0.052, 0.017, "#f87971");
+  const mouth = new T.SphereGeometry(0.5, 20, 12).scale(0.235, 0.148, 0.048);
+  const lip = mouth.attributes.position;
+  for (let i = 0; i < lip.count; i++) {
+    const x = lip.getX(i);
+    lip.setY(i, lip.getY(i) + 3.95 * x * x);
+    lip.setZ(i, lip.getZ(i) - x * x);
+  }
+  mouth.computeVertexNormals();
+  grin.add(mouth, "#542335");
+  grin.oval(0.002, -0.034, 0.019, 0.123, 0.052, 0.015, "#f68b86");
+  grin.add(
+    new RoundedBoxGeometry(0.065, 0.036, 0.019, 2, 0.009),
+    "#fff7df",
+    -0.019,
+    0.034,
+    0.026,
+    -0.086,
+  );
   const smile = grin.build(face);
-  smile.position.set(0, -0.183, 0.413);
+  smile.position.set(0.006, -0.177, 0.432);
+  smile.rotation.z = 0.105;
   return (
     style: number,
     t: number,
@@ -287,13 +360,22 @@ export function portrait(root: T.Group, index: number) {
     whiskers.visible = !!(style & 32);
     cap.visible = (style & 3) === 1;
     cylinder.visible = (style & 3) === 2;
+    fringe.scale.set(
+      1,
+      cap.visible || cylinder.visible ? 0.72 : 1,
+      cap.visible || cylinder.visible ? 0.94 : 1,
+    );
     prize.visible = leader;
     prize.position.y =
       (cylinder.visible ? 0.91 : bun.visible || cap.visible ? 0.805 : 0.652) +
       0.021 * Math.sin(t);
     prize.rotation.z = -0.13;
+    squint.visible = emote === 3 || emote === 4;
     eyes.forEach((e, i) => {
-      e.position.x = (i ? 1 : -1) * 0.164 + 0.027 * gaze;
+      e.visible = !squint.visible;
+
+      e.position.x = (i ? 1 : -1) * 0.164 + 0.021 * gaze;
+      e.position.z = 0.443 - e.position.x ** 2;
       e.scale.y = emote === 8 ? 1.46 : Math.sin(t * 0.32) > 0.993 ? 0.09 : 1;
     });
     smile.scale.x = emote === 8 ? 0.64 : 1;
@@ -304,7 +386,7 @@ export function portrait(root: T.Group, index: number) {
           ? 1.25
           : emote === 5
             ? 0.15
-            : 0.52;
+            : 0.78;
     face.rotation.set(
       emote === 5 ? 0.4 : 0.038 * Math.sin(t),
       gaze + 0.043 * Math.sin(t * 0.35),
@@ -332,6 +414,37 @@ export function garments(root: T.Group, index: number) {
   shirt.position.y = 0.85;
   root.add(shirt);
   const trim = sculpt();
+  trim.add(
+    profile(
+      [
+        [0, -0.058],
+        [0.337, -0.044],
+        [0.36, 0.013],
+        [0.347, 0.049],
+        [0, 0.044],
+      ],
+      0.87,
+    ),
+    "#27334a",
+    0,
+    0.518,
+  );
+  trim.add(
+    profile(
+      [
+        [0, 0],
+        [0.303, 0.024],
+        [0.371, 0.119],
+        [0.348, 0.222],
+        [0, 0.23],
+      ],
+      0.91,
+    ),
+    "#405a79",
+    0,
+    0.308,
+  );
+
   trim.oval(0, 1.187, -0.114, 0.816, 0.298, 0.618, "#402337");
   for (const s of [-1, 1]) {
     trim.line(
@@ -391,15 +504,57 @@ export function sleeve(parent: T.Group) {
     ]),
     "#fff1cb",
   );
-  arm.add(
-    new T.CylinderGeometry(0.139, 0.134, 0.074, 16),
-    "#ffb247",
-    0,
-    -0.135,
-  );
+  arm.add(new T.CylinderGeometry(0.158, 0.15, 0.074, 22), "#ffb247", 0, -0.135);
   arm.oval(0, -0.251, 0, 0.246, 0.244, 0.255, skin);
   for (const x of [-0.065, 0, 0.065])
     arm.oval(x, -0.325, 0.046, 0.092, 0.129, 0.152, skin);
   arm.oval(-0.1, -0.217, 0.06, 0.115, 0.15, 0.1, skin);
   return arm.build(parent);
+}
+
+export function sneaker(root: T.Group, side: number) {
+  const leg = sculpt();
+  leg.add(
+    profile(
+      [
+        [0, -0.102],
+        [0.119, -0.079],
+        [0.142, 0.032],
+        [0.161, 0.227],
+        [0.149, 0.323],
+        [0, 0.36],
+      ],
+      1.03,
+    ),
+    "#466987",
+  );
+  leg.add(new T.CylinderGeometry(0.16, 0.155, 0.055, 22), "#6486a2", 0, -0.025);
+  leg.add(
+    new RoundedBoxGeometry(0.306, 0.074, 0.451, 2, 0.036),
+    "#e5bc90",
+    0,
+    -0.196,
+    0.058,
+  );
+  leg.add(
+    new RoundedBoxGeometry(0.301, 0.167, 0.437, 3, 0.081),
+    "#fff1d4",
+    0,
+    -0.13,
+    0.058,
+  );
+  for (const z of [0.139, 0.188])
+    leg.line(
+      [
+        [-0.078, -0.067, z],
+        [0, -0.042, z],
+        [0.078, -0.067, z],
+      ],
+      0.012,
+      "#cb7951",
+    );
+  const shoe = leg.build(root);
+  shoe.position.x = side * 0.174;
+  shoe.rotation.y = side * 0.129;
+  return shoe;
 }
