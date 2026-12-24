@@ -1,8 +1,13 @@
+import { surface } from "./surface";
+import type { PublicGame } from "../../shared/game";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 // Private controls share the world camera and stay anchored to the seat.
-export function createDesk(world: T.Scene) {
+export function createDesk(
+  world: T.Scene,
+  tone: (hz: number, duration?: number) => void,
+) {
   const anchor = new T.Group(),
     scene = new T.Group();
   world.add(anchor);
@@ -88,31 +93,11 @@ export function createDesk(world: T.Scene) {
   const slots = Array.from({ length: 4 }, (_, i) => {
     const x = (i - 1.5) * 0.43;
     const key = block(x, -0.88, 0.17, 0.378, 0.198, 0.078, 0xffae3b);
-    const text = display(x, -0.655, 0.395, 0.258, 640, 192);
-    const badge = display(x, -0.873, 0.11, 0.105, 220, 160);
-    const hit = new T.Mesh(
-      new T.PlaneGeometry(0.422, 0.59),
-      new T.MeshBasicMaterial({ visible: false }),
-    );
-    hit.position.set(x, 0, 0.09);
-    scene.add(hit);
-    return { key, text, badge, x, hit };
+    const text = display(x, 0.142, 0.395, 0.258, 640, 192);
+    const badge = display(x, -0.135, 0.11, 0.105, 220, 160);
+    return { key, text, badge, x };
   });
-  const hand = new T.Group();
-  scene.add(hand);
-  const piece = (x: number, y: number, w: number, h: number, c: number) => {
-    const m = block(x, y, 0.42, w, h, 0.12, c);
-    hand.add(m);
-  };
-  piece(0, -0.15, 0.14, 0.27, 0x197578);
-  piece(0, -0.075, 0.15, 0.05, 0xffb456);
-  piece(0, 0, 0.14, 0.16, 0xff9459);
-  piece(-0.064, 0.014, 0.06, 0.09, 0xff9459);
-  for (let i = -1; i <= 1; i++) piece(i * 0.042, 0.066, 0.046, 0.08, 0xffa36a);
-  const other = hand.clone();
-  scene.add(other);
-  other.scale.x = -1;
-  const ray = new T.Raycaster();
+  const top = surface(scene, tone);
   let pressed = -1,
     start = 0;
   return {
@@ -120,15 +105,7 @@ export function createDesk(world: T.Scene) {
       pressed = i;
       start = performance.now();
     },
-    pick(camera: T.Camera, x: number, y: number) {
-      ray.setFromCamera(
-        new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
-        camera,
-      );
-      return slots.findIndex(
-        (s) => s.key.visible && ray.intersectObject(s.hit, false).length > 0,
-      );
-    },
+    top,
     hide() {
       anchor.visible = false;
     },
@@ -137,6 +114,8 @@ export function createDesk(world: T.Scene) {
       buttons: HTMLButtonElement[],
       aspect: number,
       fov: number,
+      game: PublicGame | null,
+      now: number,
     ) {
       anchor.visible = true;
       anchor.position.set(station.x, 0, station.z);
@@ -147,17 +126,7 @@ export function createDesk(world: T.Scene) {
       );
       const t = Math.min(1, (performance.now() - start) / 320);
       const reach = Math.sin(t * Math.PI);
-      const right = pressed >= 2;
-      for (const [i, m] of [other, hand].entries()) {
-        const side = i ? 1 : -1;
-        const amount = pressed >= 0 && !!i === right ? reach : 0;
-        m.position.set(
-          side * 0.81 * (1 - amount) + amount * (pressed - 1.5) * 0.43,
-          -0.31 + 0.11 * amount,
-          -0.28 - 0.025 * amount,
-        );
-        m.rotation.z = -side * 0.32 * (1 - amount);
-      }
+      top.update(game, now);
       slots.forEach(({ key, text, badge, x }, i) => {
         const button = buttons[i],
           v = button?.textContent || "";
@@ -170,7 +139,7 @@ export function createDesk(world: T.Scene) {
               Math.PI * Number(anim.effect?.getComputedTiming().progress ?? 0),
             ) * 0.105
           : 0;
-        text.m.position.y = 0.142 + lift;
+        text.m.position.z = 0.009 + lift;
         const shift = i === pressed ? reach * 0.045 : 0;
         const left = button.getBoundingClientRect().left;
         const px = (left / innerWidth) * 2 - 1 + 0.215;
@@ -178,9 +147,9 @@ export function createDesk(world: T.Scene) {
           text.m.position.x =
           badge.m.position.x =
             Number.isFinite(px) ? px : x;
-        key.position.y = -0.135 + lift;
-        key.position.z = 0.055 - shift * 0.63;
-        badge.m.position.y = -0.135 + lift;
+        key.position.y = -0.135;
+        key.position.z = 0.055 - shift * 0.63 + lift;
+        badge.m.position.y = -0.135;
         badge.m.position.z = key.position.z + 0.041;
         text.write(v.slice(8));
         badge.write(v.charAt(4));
