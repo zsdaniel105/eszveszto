@@ -1,3 +1,4 @@
+import { foreground } from "./chaos";
 import { fun } from "./fun";
 import { createDesk } from "./desk";
 import * as T from "three";
@@ -105,6 +106,64 @@ function send(a: Action) {
 }
 const social = fun(scene, player, camera, warn, () => audio);
 const desk = createDesk();
+const overlay = foreground();
+const aimCamera = new T.OrthographicCamera(-7, 7, 5, -5, 0.1, 30);
+aimCamera.position.set(0, 2.16, 6);
+aimCamera.lookAt(0, 1.05, -1.4);
+const cursor = new T.Vector2(-100, -100);
+canvas.addEventListener("pointermove", (e) => cursor.set(e.clientX, e.clientY));
+canvas.addEventListener("pointerleave", () => cursor.set(-100, -100));
+canvas.addEventListener("click", (e) => {
+  if (
+    room?.phase === "sabotage-selection" &&
+    gamePanel.choices.length &&
+    Math.abs(e.clientY / innerHeight - 0.52) < 0.14
+  ) {
+    const i = Math.floor((e.clientX / innerWidth - 0.08) / 0.28);
+    gamePanel.controls[i]?.click();
+    return;
+  }
+  if (!room || room.phase !== "sabotage-selection" || !gamePanel.aim) return;
+  const p = world3d.target(room, aimCamera, e.clientX, e.clientY);
+  if (p) gamePanel.aim(p.id);
+});
+const feed = document.createElement("div");
+feed.id = "event13";
+document.body.appendChild(feed);
+function events(r: PublicRoom, now: number) {
+  const g = r.game;
+  if (!g || !["question", "sabotage-reveal"].includes(r.phase)) {
+    feed.textContent = "";
+    return;
+  }
+  const elapsed =
+    r.phase === "question" ? now - g.startedAt + 1500 : now - g.startedAt;
+  const a = g.sharedAttacks.filter((a) => a.outcome === "applied")[
+    Math.floor(elapsed / 950)
+  ];
+  if (!a) {
+    if (feed.textContent) feed.textContent = "";
+    return;
+  }
+  const player = (id: string) =>
+    g.ranking.find((p) => p.id === id)?.nickname ?? "Valaki";
+  const messages = {
+    freeze: "Jégkorszak",
+    slime: "Ingyenes hajmosás",
+    ink: "Tintafürdő",
+    roulette: "Kopp!",
+    shuffle: "Gombcsere",
+    "upside-down": "Áramszünet",
+  };
+  const text =
+    messages[a.abilityId] +
+    "!  " +
+    player(a.attackerId) +
+    " → " +
+    player(a.targetId);
+  if (feed.textContent !== text) feed.textContent = text;
+}
+
 const gamePanel = match(send, (i) => {
   social.tone(340);
   if (i >= 0) desk.press(i);
@@ -323,13 +382,45 @@ function sync() {
     hud.textContent = "ON AIR";
     return true;
   }
-  world3d.update(r, id, now, 0);
+  events(r, now);
+  if (r.game) play(r, id, now);
+  const aiming = !!gamePanel.aim && r.phase === "sabotage-selection";
+  if (aiming) {
+    const half = Math.max(3.6, 7.15 / camera.aspect);
+    aimCamera.left = -half * camera.aspect;
+    aimCamera.right = half * camera.aspect;
+    aimCamera.top = half;
+    aimCamera.bottom = -half;
+    aimCamera.updateProjectionMatrix();
+  }
+  const hovered = aiming
+    ? world3d.target(r, aimCamera, cursor.x, cursor.y)
+    : undefined;
+  world3d.update(r, id, now, 0, aiming, hovered?.id);
+  canvas.style.cursor = aiming ? "crosshair" : "default";
+  if (aiming) {
+    hud.textContent = hovered
+      ? "Célpont · " + hovered.nickname
+      : "Válassz célpontot";
+    return true;
+  }
+
   const p = r.players.find((p) => p.id === id);
   if (r.game) {
     const station = seat(r, id);
     camera.position.set(station.x, 1.85, station.z);
     camera.rotation.set(0.07 + tilt, station.yaw + look, 0);
-    play(r, id, now);
+    const impact = now - r.game.startedAt;
+    if (
+      r.phase === "question" &&
+      r.game.sabotage?.effects?.counts.roulette &&
+      impact >= 0 &&
+      impact < 1200
+    ) {
+      const fade = 1 - impact / 1200;
+      camera.rotation.x += Math.sin(impact * 0.041) * 0.044 * fade;
+      camera.rotation.z = Math.sin(impact * 0.017) * 0.089 * fade;
+    }
     if (hud.textContent !== "Jobb egér · körbenézés   R · gesztusok")
       hud.textContent = "Jobb egér · körbenézés   R · gesztusok";
     return true;
@@ -377,10 +468,15 @@ function draw() {
   );
 
   const seated = sync();
-  renderer.render(scene, camera);
+  renderer.render(
+    scene,
+    gamePanel.aim && room?.phase === "sabotage-selection" ? aimCamera : camera,
+  );
   if (seated) {
     if (room?.game && gamePanel.physical())
       desk.render(renderer, gamePanel.controls);
+    if (room?.game && performance.now() - opened >= 850)
+      overlay(renderer, room, id, Date.now() + offset, gamePanel.choices);
     return;
   }
   renderHands(
