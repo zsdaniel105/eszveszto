@@ -142,10 +142,15 @@ export function match(
       return b;
     }
     const s = g.sabotage;
+    function option(i: number, title: string, fn: () => void) {
+      panel.classList.add("physical");
+      return button(i + 1 + " · " + "ABCD"[i] + "   " + title, fn, i);
+    }
     switch (r.phase) {
       case "category-vote":
-        g.categoryOptions.forEach((categoryId) =>
-          button(
+        g.categoryOptions.forEach((categoryId, i) =>
+          option(
+            i,
             (g.myVote === categoryId ? "✓ " : "") +
               (categoryById(categoryId)?.name ?? categoryId),
             () => send({ ...context, type: "vote", categoryId }),
@@ -159,25 +164,16 @@ export function match(
         }
         if (selected) {
           const abilityId = selected;
-          panel.classList.add("aiming");
           aim = (targetId) =>
             send({ ...context, type: "attack", abilityId, targetId });
-          line("Célozz a játékosra, majd kattints!");
-          s?.targets
-            .filter((t) => t.connected)
-            .forEach((t) =>
-              button(t.nickname, () =>
-                send({ ...context, type: "attack", abilityId, targetId: t.id }),
-              ),
-            );
-          button("Vissza", () => (selected = undefined));
+          option(0, "Vissza", () => (selected = undefined));
         } else {
           choices = s?.offers ?? [];
-          panel.classList.add("choosing");
-          choices.forEach((a, i) =>
-            button(i + 1 + " · " + names[a], () => (selected = a), i),
+
+          choices.forEach((a, i) => option(i, names[a], () => (selected = a)));
+          option(3, "Kihagyom", () =>
+            send({ ...context, type: "skip-attack" }),
           );
-          button("Kihagyom", () => send({ ...context, type: "skip-attack" }));
         }
         break;
       case "sabotage-reveal":

@@ -47,6 +47,7 @@ root.innerHTML = `<aside><small>ÉSZVESZTŐ &nbsp; / &nbsp; 01</small>
 <label>Grafika <select id="quality"><option value=".7">Alacsony</option><option value="1" selected>Közepes</option><option value="1.6">Magas</option></select></label>
 <label>Látószög <span id="degrees">72°</span><input id="fov" type="range" min="60" max="100" value="72"></label>
 <label>Egérérzékenység<input id="sense" type="range" min="25" max="250" value="100"></label>
+<label>Célkereszt<input id="reticle" type="range" min="3" max="16" value="7"></label>
 <label>Kameramozgás<input id="bob" type="checkbox" checked></label>
 <label>Diagnosztika<input id="stats" type="checkbox"></label>
 <label>FPS kijelzés (F)<input type="checkbox"></label>
@@ -104,18 +105,13 @@ function warn(msg: string) {
   timeout = window.setTimeout(() => (toast.textContent = ""), 4000);
 }
 function send(a: Action) {
-  if (a.type === "attack" || a.type === "skip-attack") grab();
   link?.send(a).catch((e) => {
-    if (room?.phase === "sabotage-selection") document.exitPointerLock();
     warn(e.message);
   });
 }
 const social = fun(scene, player, camera, warn, () => audio);
 const desk = createDesk(scene, social.tone);
 const overlay = foreground();
-const aimCamera = new T.OrthographicCamera(-7, 7, 5, -5, 0.1, 30);
-aimCamera.position.set(0, 2.16, 6);
-aimCamera.lookAt(0, 1.05, -1.4);
 const cursor = new T.Vector2(-100, -100);
 canvas.addEventListener("pointermove", (e) => cursor.set(e.clientX, e.clientY));
 canvas.addEventListener("pointerleave", () => cursor.set(-100, -100));
@@ -134,13 +130,20 @@ function aimDesk() {
     active ? innerHeight / 2 : cursor.y,
   );
 }
+function targetPlayer(r: PublicRoom) {
+  return world3d.target(
+    r,
+    camera,
+    active ? innerWidth / 2 : cursor.x,
+    active ? innerHeight / 2 : cursor.y,
+  );
+}
 canvas.addEventListener("mousedown", (e) => {
-  if (
-    room?.phase !== "question" ||
-    !gamePanel.physical() ||
-    !social.wheel.hidden
-  )
+  if (!room || !social.wheel.hidden) return;
+  if (!room.game) {
+    if (active && e.button === 0) interact();
     return;
+  }
   if (e.button === 2) {
     look = tilt = 0;
     desk.top.release();
@@ -148,28 +151,24 @@ canvas.addEventListener("mousedown", (e) => {
   }
   if (e.button !== 0) return;
   cursor.set(e.clientX, e.clientY);
-  if (!aimDesk()) {
-    if (!active) grab();
+  if (!gamePanel.physical()) {
+    if (!active && room.phase !== "final-results") grab();
     return;
   }
-  desk.top.down(gamePanel.controls);
+  const onDesk = aimDesk();
+  if (gamePanel.aim && !onDesk) {
+    const p = targetPlayer(room);
+    if (p) {
+      social.tone(640);
+      gamePanel.aim(p.id);
+      look = tilt = 0;
+    }
+    return;
+  }
+  if (onDesk) desk.top.down(gamePanel.controls);
+  else if (!active) grab();
 });
 window.addEventListener("mouseup", () => desk.top.release());
-canvas.addEventListener("click", (e) => {
-  if (room?.phase === "question") return;
-  if (
-    room?.phase === "sabotage-selection" &&
-    gamePanel.choices.length &&
-    Math.abs(e.clientY / innerHeight - 0.52) < 0.14
-  ) {
-    const i = Math.floor((e.clientX / innerWidth - 0.08) / 0.28);
-    gamePanel.controls[i]?.click();
-    return;
-  }
-  if (!room || room.phase !== "sabotage-selection" || !gamePanel.aim) return;
-  const p = world3d.target(room, aimCamera, e.clientX, e.clientY);
-  if (p) gamePanel.aim(p.id);
-});
 const feed = document.createElement("div");
 feed.id = "event13";
 document.body.appendChild(feed);
@@ -208,7 +207,13 @@ function events(r: PublicRoom, now: number) {
 }
 
 const gamePanel = match(send, (i) => {
-  social.tone(340);
+  social.tone(
+    room?.phase === "category-vote"
+      ? 540
+      : room?.phase === "sabotage-selection"
+        ? 270
+        : 340,
+  );
   if (i >= 0) desk.press(i);
 });
 const play = gamePanel.update;
@@ -314,9 +319,10 @@ function connect(session: Session) {
         social.wheel.hidden = true;
         cue();
         settings.hidden = true;
-        if (document.pointerLockElement) document.exitPointerLock();
         menu.hidden = true;
-        dot.hidden = true;
+        dot.hidden = !active;
+        keys.clear();
+        vx = vz = 0;
         run();
       } else if (!next.game && room?.game) {
         opened = 0;
@@ -339,7 +345,13 @@ function connect(session: Session) {
       }
       if (next.phase !== room?.phase) {
         desk.top.release();
-        if (!["question", "sabotage-reveal"].includes(next.phase)) {
+        if (
+          next.phase === "question" ||
+          next.phase === "category-vote" ||
+          next.phase === "sabotage-selection"
+        )
+          look = tilt = 0;
+        if (!next.game || next.phase === "final-results") {
           look = tilt = 0;
           if (room?.game && document.pointerLockElement === canvas)
             document.exitPointerLock();
@@ -489,26 +501,8 @@ function sync() {
   events(r, now);
   if (r.game) play(r, id, now);
   const aiming = !!gamePanel.aim && r.phase === "sabotage-selection";
-  if (aiming) {
-    const half = Math.max(3.6, 7.15 / camera.aspect);
-    aimCamera.left = -half * camera.aspect;
-    aimCamera.right = half * camera.aspect;
-    aimCamera.top = half;
-    aimCamera.bottom = -half;
-    aimCamera.updateProjectionMatrix();
-  }
-  const hovered = aiming
-    ? world3d.target(r, aimCamera, cursor.x, cursor.y)
-    : undefined;
-  world3d.update(r, id, now, 0, aiming, hovered?.id);
-  canvas.style.cursor = aiming ? "crosshair" : "default";
-  if (aiming) {
-    hud.textContent = hovered
-      ? "Célpont · " + hovered.nickname
-      : "Válassz célpontot";
-    return true;
-  }
 
+  canvas.style.cursor = aiming ? "crosshair" : "default";
   const p = r.players.find((p) => p.id === id);
   if (r.game) {
     const station = seat(r, id);
@@ -525,8 +519,13 @@ function sync() {
       camera.rotation.x += Math.sin(impact * 0.041) * 0.044 * fade;
       camera.rotation.z = Math.sin(impact * 0.017) * 0.089 * fade;
     }
-    const label =
-      r.phase === "question" && gamePanel.physical()
+    const hovered = aiming ? targetPlayer(r) : undefined;
+    world3d.update(r, id, now, 0, aiming, hovered?.id);
+    const label = aiming
+      ? hovered
+        ? "Célpont · " + hovered.nickname
+        : "Célozz egy játékosra · Vissza a pulton"
+      : gamePanel.physical()
         ? [desk.top.hint, active ? "Jobb klikk · középre" : "F · szabad nézet"]
             .filter(Boolean)
             .join("   ·   ")
@@ -534,6 +533,7 @@ function sync() {
     if (hud.textContent !== label) hud.textContent = label;
     return true;
   }
+  world3d.update(r, id, now, 0);
   const hint = {
     ready: p?.ready ? "E · Mégsem" : "E · Készen állok!",
     host: "E · Játékbeállítások",
@@ -582,12 +582,7 @@ function draw() {
   );
 
   const seated = sync();
-  if (
-    seated &&
-    room?.game &&
-    !gamePanel.aim &&
-    performance.now() - opened >= 850
-  ) {
+  if (seated && room?.game && performance.now() - opened >= 850) {
     desk.update(
       seat(room, id),
       gamePanel.physical() ? gamePanel.controls : [],
@@ -595,19 +590,17 @@ function draw() {
       camera.fov,
       gamePanel.physical() ? room.game : null,
       Date.now() + offset,
+      gamePanel.choices,
     );
     if (gamePanel.physical()) {
       aimDesk();
       desk.top.drag();
     }
   } else desk.hide();
-  renderer.render(
-    scene,
-    gamePanel.aim && room?.phase === "sabotage-selection" ? aimCamera : camera,
-  );
+  renderer.render(scene, camera);
   if (seated) {
     if (room?.game && performance.now() - opened >= 850)
-      overlay(renderer, room, id, Date.now() + offset, gamePanel.choices);
+      overlay(renderer, room, id, Date.now() + offset);
     return;
   }
   renderHands(
@@ -723,7 +716,7 @@ document.addEventListener("pointerlockchange", () => {
   keys.clear();
   vx = vz = 0;
   cancelAnimationFrame(frame);
-  if (!active && !room?.game) social.wheel.hidden = true;
+  if (!active) social.wheel.hidden = true;
   if (active || room?.game) {
     last = since = performance.now();
     frames = 0;
@@ -772,7 +765,7 @@ document.addEventListener("keydown", (e) => {
     void copyRoom(e.code === "KeyL");
     return;
   }
-  if (room?.phase === "question" && e.code === "KeyF") {
+  if (room?.game && room.phase !== "final-results" && e.code === "KeyF") {
     grab();
     return;
   }
@@ -790,6 +783,8 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => keys.delete(e.code));
 toggle.onchange = () => (counter.hidden = !toggle.checked);
+input("reticle").oninput = () =>
+  (dot.style.width = dot.style.height = input("reticle").value + "px");
 let sensitivity = 0.002;
 sense.oninput = () => (sensitivity = Number(sense.value) * 0.00002);
 fov.oninput = () => {

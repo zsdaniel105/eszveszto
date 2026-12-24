@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { Pose, PublicRoom } from "../../shared/game";
-import { gestures, palette } from "./avatar";
+import { gestures, palette, outfits } from "./avatar";
 import type { Player } from "./movement";
 
 export function fun(
@@ -15,15 +15,16 @@ export function fun(
     gesture = 0,
     until = 0,
     sit = false,
-    style = 0,
+    style = outfits[Math.floor(Math.random() * outfits.length)],
     step = 0,
     lastPhase = "",
     lastCount = 0,
     muted = false;
   try {
-    style = Number(localStorage.studioStyle) || 0;
+    if (localStorage.studioStyle != null)
+      style = Number(localStorage.studioStyle) || 0;
   } catch {
-    style = 0;
+    // Keep the session outfit when storage is disabled.
   }
   function tone(hz: number, duration = 0.1, delay = 0, volume = 0.055) {
     const a = audio();
@@ -99,13 +100,51 @@ export function fun(
   );
   bin.position.set(3.4, 0.425, -2.6);
   props.add(bin);
+  const canShape = new T.LatheGeometry(
+    [
+      [0, -0.14],
+      [0.073, -0.14],
+      [0.077, -0.13],
+      [0.072, -0.125],
+      [0.09, -0.106],
+      [0.09, 0.104],
+      [0.075, 0.125],
+      [0.078, 0.135],
+      [0.078, 0.14],
+      [0.069, 0.14],
+      [0.069, 0.133],
+      [0, 0.133],
+    ].map(([x, y]) => new T.Vector2(x, y)),
+    18,
+  );
+  function paint(ball: boolean) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = ball ? "#ffd574" : "#cfdbdd";
+    ctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = ["#1a909d", "#fff0bc", "#fa6948", "#ffce59"][i % 4];
+      if (ball) ctx.fillRect(i * 64, 0, 64, 256);
+    }
+    if (!ball) {
+      ctx.fillStyle = "#d93552";
+      ctx.fillRect(0, 116, 512, 52);
+      ctx.font = "italic 900 40px sans-serif";
+      ctx.fillStyle = "#fff6ca";
+      ctx.fillText("PSSZT!    PSSZT!", 45, 156, 440);
+    }
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    return new T.MeshLambertMaterial({ map });
+  }
+  const soda = paint(false);
   const items = Array.from({ length: 10 }, (_, i) => {
     const ball = i === 0;
     const mesh = new T.Mesh(
-      ball
-        ? new T.SphereGeometry(0.23, 16, 10)
-        : new T.CylinderGeometry(0.09, 0.09, 0.28, 12),
-      new T.MeshLambertMaterial({ color: ball ? 0xffbb40 : 0xe94056 }),
+      ball ? new T.SphereGeometry(0.23, 16, 10) : canShape,
+      ball ? paint(true) : soda,
     );
     mesh.visible = ball;
     mesh.position.set(1, 0.23, 2);
