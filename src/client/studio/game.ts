@@ -170,8 +170,43 @@ canvas.addEventListener("mousedown", (e) => {
 });
 window.addEventListener("mouseup", () => desk.top.release());
 const feed = document.createElement("div");
-feed.id = "event13";
-document.body.appendChild(feed);
+feed.id = "studioFeed";
+feed.setAttribute("role", "status");
+const corner = document.createElement("div");
+corner.id = "corner";
+document.body.appendChild(corner);
+corner.appendChild(hud);
+corner.appendChild(feed);
+let lastHint = "";
+function hintCard(label: string, lobby = false) {
+  if (lastHint === label) return;
+  lastHint = label;
+  hud.replaceChildren();
+  if (!label) return;
+  for (const [i, line] of label.split("\n").entries()) {
+    const row = document.createElement("div");
+    if (lobby && i === 1) {
+      row.className = "roster";
+      for (const name of line.split("  ")) {
+        const tag = document.createElement("span");
+        tag.textContent = name;
+        row.appendChild(tag);
+      }
+    } else {
+      for (const piece of line.split("   ")) {
+        const key = piece.match(/^(Jobb klikk|[A-Z]) · (.+)$/);
+        if (key) {
+          const k = document.createElement("kbd");
+          k.textContent = key[1];
+          row.appendChild(k);
+          row.appendChild(document.createTextNode(key[2]));
+        } else row.appendChild(document.createTextNode(piece));
+      }
+    }
+    hud.appendChild(row);
+  }
+}
+
 function events(r: PublicRoom, now: number) {
   const g = r.game;
   if (!g || !["question", "sabotage-reveal"].includes(r.phase)) {
@@ -199,11 +234,21 @@ function events(r: PublicRoom, now: number) {
   };
   const text =
     messages[a.abilityId] +
-    "!  " +
+    "!" +
     player(a.attackerId) +
     " → " +
     player(a.targetId);
-  if (feed.textContent !== text) feed.textContent = text;
+  if (feed.textContent !== text) {
+    feed.replaceChildren();
+    const tag = document.createElement("strong");
+    tag.textContent = messages[a.abilityId] + "!";
+    feed.appendChild(tag);
+    feed.appendChild(
+      document.createTextNode(
+        player(a.attackerId) + " → " + player(a.targetId),
+      ),
+    );
+  }
 }
 
 const gamePanel = match(send, (i) => {
@@ -308,11 +353,21 @@ function connect(session: Session) {
       } else if (v !== "online") warn("Kapcsolódás…");
     },
     pose: (who, pose) => {
+      if (
+        room?.game &&
+        who !== id &&
+        pose.work &&
+        room.players.some((p) => p.id === who)
+      ) {
+        const s = seat(room, who);
+        social.hit(who, s.x, s.z, pose.work);
+      }
       world3d.poses.set(who, pose);
       if (pose.event) social.receive(pose);
     },
     state: (next, who) => {
       const first = !room;
+      if (!next.game) feed.replaceChildren();
       if (next.game && !room?.game) {
         opened = performance.now();
         look = tilt = 0;
@@ -495,7 +550,7 @@ function sync() {
     camera.position.set(0, 1.7, 1);
     camera.rotation.set(0, 0, 0);
     world3d.update({ ...r, game: null }, id, now, age / 850);
-    hud.textContent = "ON AIR";
+    hintCard("ON AIR");
     return true;
   }
   events(r, now);
@@ -520,7 +575,15 @@ function sync() {
       camera.rotation.z = Math.sin(impact * 0.017) * 0.089 * fade;
     }
     const hovered = aiming ? targetPlayer(r) : undefined;
-    world3d.update(r, id, now, 0, aiming, hovered?.id);
+    world3d.update(
+      r,
+      id,
+      now,
+      0,
+      aiming,
+      hovered?.id,
+      gamePanel.choices[desk.top.hover],
+    );
     const label = aiming
       ? hovered
         ? "Célpont · " + hovered.nickname
@@ -530,7 +593,7 @@ function sync() {
             .filter(Boolean)
             .join("   ·   ")
         : "";
-    if (hud.textContent !== label) hud.textContent = label;
+    hintCard(label);
     return true;
   }
   world3d.update(r, id, now, 0);
@@ -564,7 +627,7 @@ function sync() {
       : "") +
     (social.hint() || hint) +
     "\nC · Kód másolása   L · Meghívólink   R · Gesztusok   M · Hang";
-  if (hud.textContent !== text) hud.textContent = text;
+  hintCard(text, true);
   return false;
 }
 
@@ -591,6 +654,8 @@ function draw() {
       gamePanel.physical() ? room.game : null,
       Date.now() + offset,
       gamePanel.choices,
+      room.game,
+      id,
     );
     if (gamePanel.physical()) {
       aimDesk();
