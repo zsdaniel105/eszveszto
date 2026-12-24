@@ -213,6 +213,26 @@ export function resolveSabotage(
       ),
     ]),
   );
+  if (room.studio)
+    for (const fx of Object.values(s.effects)) {
+      if (fx.counts.freeze) {
+        fx.iceRequiredTaps = fx.counts.freeze > 1 ? 7 : 6;
+        fx.freezeUntil = questionStartsAt + 15000;
+      }
+      // The studio uses the two legacy slots for blackout and hammer.
+      if (fx.counts.roulette)
+        fx.frames = fx.counts.shuffle
+          ? [
+              {
+                at: questionStartsAt + 700,
+                order: rearrange(room.quiz!.options.map((_, i) => i)),
+              },
+            ]
+          : [];
+      fx.motionUnlockAt =
+        questionStartsAt +
+        Math.max(fx.counts.shuffle ? 1600 : 0, fx.counts.roulette ? 1200 : 0);
+    }
   s.resolved = true;
 }
 export function publicSabotage(
