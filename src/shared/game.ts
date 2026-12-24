@@ -72,7 +72,16 @@ export const CHARACTERS = [
 export type CharacterId = (typeof CHARACTERS)[number]["id"];
 export type Difficulty = "easy" | "normal" | "hard";
 export type QuestionCount = 6 | 12 | 18;
+export const PACES = {
+  relaxed: { label: "Laza", question: 20000, factor: 1.3 },
+  normal: { label: "Normál", question: 15000, factor: 1 },
+  fast: { label: "Pörgős", question: 10000, factor: 0.75 },
+} as const;
 export interface Settings {
+  pace?: keyof typeof PACES;
+  sabotageEnabled?: boolean;
+  categories?: string[];
+  finaleLength?: number;
   questionCount: QuestionCount;
   difficulty: Difficulty;
 }
@@ -211,7 +220,7 @@ export const CATEGORIES = [
 ] as const;
 export const GAME_TIMING = {
   vote: 12000,
-  question: 15000,
+  question: PACES.normal.question,
   results: 5000,
   leaderboard: 5000,
   finale: 4000,
@@ -235,6 +244,10 @@ export interface PublicQuestion {
   image?: { url: string; alt: string };
 }
 export interface MatchPlayer {
+  fastestCorrectMs?: number;
+  attacksSent?: number;
+  attacksReceived?: number;
+  comebackMistakes?: number;
   id: string;
   nickname: string;
   character: CharacterId;

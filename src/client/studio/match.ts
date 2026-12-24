@@ -1,3 +1,4 @@
+import { ceremony } from "./party";
 import { categoryById, type PublicRoom, type Action } from "../../shared/game";
 import { presentationAt, type AbilityId } from "../../shared/sabotage";
 const names: Record<AbilityId, string> = {
@@ -91,6 +92,13 @@ export function match(
 
     controls.length = 0;
     panel.replaceChildren();
+    panel.classList.toggle("ceremony", r.phase === "final-results");
+    if (r.phase === "final-results") {
+      ceremony(panel, g, id, r.hostId === id, () =>
+        send({ type: "rematch", phaseId: g.phaseId, sessionId: g.sessionId }),
+      );
+      return;
+    }
     function line(text: string) {
       const el = document.createElement("div");
       el.textContent = text;
@@ -250,14 +258,6 @@ export function match(
             .map((p) => p.rank + ". " + p.nickname + " " + p.score)
             .join("   •   "),
         );
-        if (r.phase === "final-results" && r.hostId === id)
-          button("Új parti", () =>
-            send({
-              type: "rematch",
-              phaseId: g.phaseId,
-              sessionId: g.sessionId,
-            }),
-          );
     }
   }
   panel.hidden = true;

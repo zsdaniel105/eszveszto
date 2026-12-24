@@ -8,6 +8,8 @@ import {
 } from "./quiz";
 import {
   CHARACTERS,
+  CATEGORIES,
+  PACES,
   DEFAULT_SETTINGS,
   DISCONNECT_GRACE_MS,
   MAX_PLAYERS,
@@ -100,7 +102,35 @@ export function validateSettings(value: unknown): Settings {
     !["easy", "normal", "hard"].includes(s.difficulty as string)
   )
     throw new RoomError("INVALID_SETTINGS", "Érvénytelen játékbeállítás.");
+  if (
+    (s.pace !== undefined &&
+      (typeof s.pace !== "string" || !Object.hasOwn(PACES, s.pace))) ||
+    (s.sabotageEnabled !== undefined &&
+      typeof s.sabotageEnabled !== "boolean") ||
+    (s.finaleLength !== undefined &&
+      (!Number.isInteger(s.finaleLength) ||
+        Number(s.finaleLength) < 1 ||
+        Number(s.finaleLength) > Math.min(6, Number(s.questionCount) - 1))) ||
+    (s.categories !== undefined &&
+      (!Array.isArray(s.categories) ||
+        !s.categories.length ||
+        s.categories.length > CATEGORIES.length ||
+        new Set(s.categories).size !== s.categories.length ||
+        !s.categories.every((id) => CATEGORIES.some((c) => c.id === id))))
+  )
+    throw new RoomError(
+      "INVALID_SETTINGS",
+      "Válassz érvényes partiopciókat és legalább egy témát!",
+    );
   return {
+    ...(s.pace !== undefined ? { pace: s.pace as Settings["pace"] } : {}),
+    ...(typeof s.sabotageEnabled === "boolean"
+      ? { sabotageEnabled: s.sabotageEnabled }
+      : {}),
+    ...(s.finaleLength !== undefined
+      ? { finaleLength: Number(s.finaleLength) }
+      : {}),
+    ...(Array.isArray(s.categories) ? { categories: [...s.categories] } : {}),
     questionCount: s.questionCount as Settings["questionCount"],
     difficulty: s.difficulty as Settings["difficulty"],
   };

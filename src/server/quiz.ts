@@ -12,6 +12,7 @@ import {
   CATEGORIES,
   FINALE_LENGTH,
   GAME_TIMING,
+  PACES,
   type Action,
   type AnswerResult,
   type Difficulty,
@@ -177,13 +178,26 @@ function phase(
   room.phase = next;
   q.phaseId = crypto.randomUUID();
   q.phaseStartedAt = now;
-  q.deadline = duration === null ? null : now + duration;
+  const pace = PACES[room.settings.pace ?? "normal"];
+  // The reveal length anchors all sabotage effects to the same server instant.
+  q.deadline =
+    duration === null
+      ? null
+      : now +
+        (next === "question"
+          ? pace.question
+          : next === "sabotage-reveal"
+            ? duration
+            : Math.round((duration * pace.factor) / 1000) * 1000);
   room.revision++;
   room.lastActivityAt = Math.max(room.lastActivityAt, now);
 }
 function beginVote(room: StoredRoom, now: number) {
   const q = room.quiz!;
-  const available = availableCategories(q.usedQuestionIds);
+  const allowed = room.settings.categories;
+  const available = availableCategories(q.usedQuestionIds).filter(
+    (id) => !allowed || allowed.includes(id),
+  );
   if (!available.length)
     throw new RoomError(
       "CONTENT_SHORTAGE",
@@ -213,7 +227,20 @@ function beginVote(room: StoredRoom, now: number) {
 export function initializeQuiz(room: StoredRoom, now: number) {
   if (
     QUESTIONS.length < room.settings.questionCount ||
-    !availableCategories([]).length
+    CATEGORIES.filter(
+      (c) =>
+        !room.settings.categories || room.settings.categories.includes(c.id),
+    ).reduce(
+      (sum, c) =>
+        sum +
+        Math.floor(
+          QUESTIONS.filter(
+            (q) => q.categoryId === c.id && q.status === "published",
+          ).length / 3,
+        ) *
+          3,
+      0,
+    ) < room.settings.questionCount
   )
     throw new RoomError(
       "CONTENT_SHORTAGE",
@@ -266,7 +293,9 @@ export function isFinale(room: StoredRoom): boolean {
   return (
     !!room.quiz &&
     room.quiz.round >
-      room.settings.questionCount - FINALE_LENGTH[room.settings.questionCount]
+      room.settings.questionCount -
+        (room.settings.finaleLength ??
+          FINALE_LENGTH[room.settings.questionCount])
   );
 }
 function beforeQuestion(room: StoredRoom, now: number) {
@@ -299,6 +328,11 @@ function beginSabotage(room: StoredRoom, now: number) {
         !p.graceExpired && q.participants.some((m) => m.id === p.id && !m.left),
     )
     .map((p) => p.id);
+  if (room.settings.sabotageEnabled === false) {
+    q.sabotage = null;
+    openQuestion(room, now);
+    return;
+  }
   q.sabotage = createSabotage(room);
   phase(room, "sabotage-selection", now, SABOTAGE_BALANCE.selectionMs);
 }
@@ -332,10 +366,10 @@ export function scoreAnswer(
     receivedAt >= deadline
   )
     return { basePoints: 0, speedBonus: 0, multiplier, total: 0 };
-  // Fifteen one-second buckets: first second earns 50, last second 0.
+  // One-second buckets scaled to the selected pace: first second earns 50, last second 0.
   // No client timestamps or sub-second bonus differences.
   const elapsedSeconds = Math.floor((receivedAt - startedAt) / 1000);
-  const lastBucket = GAME_TIMING.question / 1000 - 1;
+  const lastBucket = Math.max(1, Math.ceil((deadline - startedAt) / 1000) - 1);
   const speedBonus = Math.floor(
     (50 * Math.max(0, lastBucket - elapsedSeconds)) / lastBucket,
   );
@@ -391,7 +425,21 @@ function resolveQuestion(room: StoredRoom, now: number) {
       p.answeredQuestions++;
       p.responseTimeTotalMs += a.receivedAt - q.phaseStartedAt;
     }
-    if (correct) p.correctAnswers++;
+    if (correct && a) {
+      p.correctAnswers++;
+      p.fastestCorrectMs = Math.min(
+        p.fastestCorrectMs ?? Infinity,
+        a.receivedAt - q.phaseStartedAt,
+      );
+      if (wrongAttempts)
+        p.comebackMistakes = Math.max(p.comebackMistakes ?? 0, wrongAttempts);
+    }
+    for (const hit of q.sabotage?.attacks ?? []) {
+      if (hit.outcome !== "applied") continue;
+      if (hit.attackerId === p.id) p.attacksSent = (p.attacksSent ?? 0) + 1;
+      if (hit.targetId === p.id)
+        p.attacksReceived = (p.attacksReceived ?? 0) + 1;
+    }
     p.score += points.total;
     return {
       playerId: p.id,
