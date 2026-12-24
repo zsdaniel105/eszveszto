@@ -261,6 +261,41 @@ export function world() {
   const counter = bodywork.build(new T.Group());
   const keyShape = new RoundedBoxGeometry(0.298, 0.116, 0.312, 3, 0.051);
   const keyFinish = new T.MeshPhongMaterial({ color: 0xffb046, shininess: 19 });
+  const podium = new T.Group();
+  stage.add(podium);
+  const places = [0, -1.86, 1.86].map((x, i) => {
+    const height = [1.07, 0.81, 0.59][i];
+    const group = new T.Group();
+    podium.add(group);
+    group.position.set(x, 0.36, 0);
+    const block = new T.Mesh(
+      new RoundedBoxGeometry(1.83, height, 1.52, 2, 0.085),
+      new T.MeshPhongMaterial({ color: 0x18505a }),
+    );
+    block.position.y = height / 2;
+    group.add(block);
+    const rim = new T.Mesh(
+      new RoundedBoxGeometry(1.85, 0.102, 1.55, 2, 0.043),
+      new T.MeshPhongMaterial({ color: [0xffbd55, 0xb3d8e6, 0xd8875e][i] }),
+    );
+    rim.position.y = height;
+    group.add(rim);
+    const name = sign(group, 0, height * 0.5, 0.77, 1.72, 0.385);
+    return { group, name, x, y: height + 0.411 };
+  });
+  const confetti = new T.InstancedMesh(
+    new T.PlaneGeometry(0.067, 0.153),
+    new T.MeshBasicMaterial({ side: T.DoubleSide }),
+    105,
+  );
+  confetti.frustumCulled = false;
+  const paper = new T.Object3D();
+  for (let i = 0; i < confetti.count; i++)
+    confetti.setColorAt(
+      i,
+      new T.Color([0xffc456, 0x94ebd0, 0xff7b67, 0xfff1ca][i % 4]),
+    );
+  podium.add(confetti);
   const poses = new Map<string, Pose>();
   const slots = Array.from({ length: 8 }, (_, i) => {
     const group = new T.Group(),
@@ -375,6 +410,32 @@ export function world() {
               "/" +
               r.players.length,
       );
+      const final = r.phase === "final-results";
+      podium.visible = final;
+      if (final && g) {
+        places.forEach(({ group, name }, i) => {
+          const winner = g.ranking[i];
+          group.visible = !!winner;
+          if (winner)
+            name(winner.rank + ". " + winner.nickname + " · " + winner.score);
+        });
+        const t = (now - g.startedAt) / 1000;
+        confetti.visible = t < 9;
+        if (confetti.visible) {
+          for (let i = 0; i < confetti.count; i++) {
+            const fall = t * (1.1 + (i % 6) * 0.11) - (i % 19) * 0.21;
+            paper.position.set(
+              3.6 * Math.sin(i * 5.3) + 0.24 * Math.sin(i + t * 2),
+              5 - fall,
+              Math.cos(i * 7.6) * 1.43,
+            );
+            paper.rotation.set(i + t * 4, i + t * 3, t * 2 + i);
+            paper.updateMatrix();
+            confetti.setMatrixAt(i, paper.matrix);
+          }
+          confetti.instanceMatrix.needsUpdate = true;
+        }
+      }
       screen(r, now, aiming, offer);
       slots.forEach(
         (
@@ -393,6 +454,33 @@ export function world() {
           i,
         ) => {
           const p = r.players[i];
+          tag.visible = !final;
+          if (final && g) {
+            const index = g.ranking.findIndex((a) => a.id === p?.id);
+            const place = places[index];
+            group.visible = !!place;
+            if (!place) return;
+            chair.visible = desk.visible = halo.visible = false;
+            group.position.set(place.x, place.y, 0);
+            group.rotation.y = -place.x * 0.092;
+            body.scale.setScalar(1);
+            body.rotation.z = 0;
+            effect(r, p.id, now);
+            animate(
+              p,
+              {
+                x: 0,
+                y: 0,
+                z: 0,
+                yaw: 0,
+                style: poses.get(p.id)?.style,
+                gesture: index === 0 ? 4 : 2,
+              },
+              g,
+              now,
+            );
+            return;
+          }
           group.visible = !!p && p.id !== id && p.connected;
           if (!group.visible) return;
 
