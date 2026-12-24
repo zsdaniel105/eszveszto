@@ -49,8 +49,8 @@ export const abilityById = (id: AbilityId) =>
 export const isAbilityId = (value: unknown): value is AbilityId =>
   typeof value === "string" && ABILITIES.some((a) => a.id === value);
 export const SABOTAGE_BALANCE = {
-  selectionMs: 10_000,
-  revealMs: 1500,
+  selectionMs: 15_000,
+  revealMs: 3000,
   maxLockMs: 2000,
   iceTapSpacingMs: 80,
   freezeMs: [1200, 1600, 1800, 2000],
