@@ -7,6 +7,7 @@ import {
   type PublicSabotage,
   type SabotageChoice,
 } from "../shared/sabotage";
+import { PACES } from "../shared/game";
 import type { StoredRoom } from "./model";
 import { RoomError } from "./model";
 import { randomIndex } from "./quiz";
@@ -217,12 +218,12 @@ export function resolveSabotage(
     for (const fx of Object.values(s.effects)) {
       if (fx.counts.freeze) {
         fx.iceRequiredTaps = fx.counts.freeze > 1 ? 7 : 6;
-        // Stacked hindrances overlap. Keep at least eleven seconds for answering.
+        // Stacked hindrances overlap. Only a lone ice block lasts the whole question.
         fx.freezeUntil =
           questionStartsAt +
           (Object.values(fx.counts).reduce((sum, n) => sum + n, 0) > 1
             ? 4000
-            : 15000);
+            : PACES[room.settings.pace ?? "normal"].question);
       }
       // The studio uses the two legacy slots for blackout and hammer.
       if (fx.counts.roulette)
