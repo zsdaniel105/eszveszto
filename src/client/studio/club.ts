@@ -3,6 +3,16 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { PublicRoom } from "../../shared/game";
 
+import { furnish } from "./show";
+import type { AbilityId } from "../../shared/sabotage";
+const tips: Record<AbilityId, string> = {
+  freeze: "Jég • Ütésekkel kell feltörni a pultot.",
+  slime: "Slime • Le kell törölni a ragacsot.",
+  ink: "Tintabomba • Pacák takarják a válaszokat.",
+  roulette: "Kalapács • Megszédíti a játékost.",
+  shuffle: "Gombcsere • Összekeveri a válaszokat.",
+  "upside-down": "Áramütés • Vissza kell kapcsolni az áramot.",
+};
 const quarter = Math.PI / 2;
 export function seat(room: PublicRoom, id: string) {
   const index = Math.max(
@@ -17,6 +27,7 @@ export function seat(room: PublicRoom, id: string) {
 
 export function buildClub(stage: T.Group) {
   // Bake the static decor into two batches. No dynamic shadow maps.
+  const show = furnish(stage);
   const batches: T.BufferGeometry[][] = [[], []];
   const pivot = new T.Object3D();
   function paint(
@@ -76,7 +87,7 @@ export function buildClub(stage: T.Group) {
   }
   const cream = 0xffdcab,
     wood = 0xac6342;
-  disc(-0.05, 8.4, 0.1, 0x836961);
+  disc(-0.05, 8.4, 0.1, 0x634350);
   disc(0.012, 3.18, 0.02, 0xe09b63);
   disc(0.025, 3.12, 0.015, 0x953e50);
   disc(0.045, 2.22, 0.03, 0x582637);
@@ -89,7 +100,7 @@ export function buildClub(stage: T.Group) {
   disc(5.47, 1.65, 0.16, 0xffe0b0, true);
   for (let i = 0; i < 32; i++) {
     pivot.rotation.y = (i * Math.PI) / 16;
-    box(0, 2.96, -8.03, 1.61, 6, 0.22, 0x483044, 0.045);
+    box(0, 2.96, -8.03, 1.61, 6, 0.22, 0x422b42, 0.045);
     box(0, 0.55, -7.86, 1.59, 1.1, 0.16, wood);
     box(0, 5.54, -7.87, 1.6, 0.12, 0.15, cream, 0, true);
     if (i % 4 === 0)
@@ -138,7 +149,7 @@ export function buildClub(stage: T.Group) {
   stage.add(display);
   const shell = new T.Mesh(
     new RoundedBoxGeometry(2.68, 2.06, 2.68, 3, 0.26),
-    new T.MeshLambertMaterial({ color: 0xffdeb8 }),
+    new T.MeshPhongMaterial({ color: 0xffdeb8, shininess: 24 }),
   );
   display.add(shell);
   display.position.y = 1.595;
@@ -189,7 +200,8 @@ export function buildClub(stage: T.Group) {
   }
   let last = "",
     seating = "";
-  return (r: PublicRoom, now: number, aiming: boolean) => {
+  return (r: PublicRoom, now: number, aiming: boolean, offer?: AbilityId) => {
+    show(r, now);
     const g = r.game;
     display.visible = !!g && !aiming;
     const layout = r.players.map((p) => p.id).join("/" + Number(aiming));
@@ -197,7 +209,7 @@ export function buildClub(stage: T.Group) {
       seating = layout;
       shadows.forEach((m, i) => {
         const p = r.players[i];
-        m.visible = !!p && !aiming;
+        m.visible = !!p;
         if (p) {
           const { x, z } = seat(r, p.id);
           m.position.set(0.9 * x, 0.029, 0.9 * z);
@@ -211,14 +223,14 @@ export function buildClub(stage: T.Group) {
     const age = Math.max(0, now - g.startedAt);
     display.position.y =
       1.595 + (age < 400 ? 0.075 * Math.sin((age * Math.PI) / 400) : 0);
-    const key = g.phaseId + "/" + sec;
+    const key = g.phaseId + "/" + sec + "/" + (offer ?? "");
     if (last === key) return;
     last = key;
     const prompt =
       g.question?.prompt ??
       ({
         "category-vote": "Melyik témát válasszuk?",
-        "sabotage-selection": "Kit szívatsz meg?",
+        "sabotage-selection": offer ? tips[offer] : "Mivel szívatsz?",
         "sabotage-reveal": "Vigyázz!",
         "final-results": "Végeredmény",
         leaderboard: "Állás",
@@ -228,8 +240,13 @@ export function buildClub(stage: T.Group) {
     ctx.clearRect(0, 0, 1152, 960);
     ctx.beginPath();
     ctx.roundRect(0, 0, 1152, 960, 88);
-    ctx.fillStyle = "#181d34";
+    const bg = ctx.createLinearGradient(0, 0, 0, 960);
+    bg.addColorStop(0, "#24324a");
+    bg.addColorStop(1, "#17192d");
+    ctx.fillStyle = bg;
     ctx.fill();
+    ctx.fillStyle = "#405266";
+    ctx.fillRect(72, 164, 1008, 5);
     ctx.textBaseline = "alphabetic";
     ctx.font = "bold 59px sans-serif";
     ctx.fillStyle = "#91e9d8";
@@ -242,7 +259,7 @@ export function buildClub(stage: T.Group) {
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#fff5df";
     let lines: string[] = [],
-      size = 100;
+      size = offer ? 77 : 100;
     for (; size >= 32; size -= 4) {
       ctx.font = "bold " + size + "px sans-serif";
       lines = [""];
