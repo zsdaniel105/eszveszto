@@ -1,7 +1,8 @@
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import type { AbilityId } from "../../shared/sabotage";
 import type { PublicRoom } from "../../shared/game";
-const box = new T.BoxGeometry(),
+const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.15),
   orb = new T.IcosahedronGeometry(0.5, 1),
   rim = new T.TorusGeometry(0.44, 0.055, 6, 20);
 const colors = new Map<number, T.MeshLambertMaterial>();
@@ -81,7 +82,7 @@ function prop(kind: AbilityId) {
   return g;
 }
 const templates = new Map<AbilityId, T.Group>();
-function model(k: AbilityId) {
+export function model(k: AbilityId) {
   if (!templates.has(k)) templates.set(k, prop(k));
   return templates.get(k)!.clone();
 }
@@ -238,36 +239,17 @@ export function foreground() {
   const layer = new T.Group();
   scene.add(layer);
   const tick = effects(layer, true);
-  let offers: T.Group[] = [],
-    last = "";
   return (
     renderer: T.WebGLRenderer,
     r: PublicRoom,
     id: string,
     now: number,
-    choices: readonly AbilityId[],
   ) => {
     const aspect = innerWidth / innerHeight;
-    const hash = choices.join(",");
-    if (last !== hash) {
-      offers.forEach((m) => scene.remove(m));
-      offers = choices.map(model);
-      if (offers.length) scene.add(...offers);
-      last = hash;
-    }
-    offers.forEach((m, i) => {
-      m.scale.set(0.34 / aspect, 0.34, 0.34);
-      m.position.set(
-        (i - 1) * 0.56,
-        -0.04 + 0.025 * Math.sin(now * 0.004 + i),
-        0,
-      );
-      m.rotation.set(0.23, 0.52 * Math.sin(now * 0.002 + i), 0.09);
-    });
     layer.scale.set(0.57 / aspect, 0.57, 0.57);
     layer.position.set(0, -1.04, 0);
     tick(r, id, now);
-    if (offers.length || layer.visible) {
+    if (layer.visible) {
       renderer.clearDepth();
       renderer.render(scene, cam);
     }
