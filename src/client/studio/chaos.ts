@@ -196,7 +196,7 @@ export function effects(parent: T.Object3D, local = false) {
     wasIce = frozen;
     const burst = broken >= 0 ? (now - broken) / 750 : 2;
     dust.forEach((m, i) => {
-      const shards = burst < 1;
+      const shards = !local && burst < 1;
       const drip = slime && t > -0.48 && t < 0.55;
       const splat = tint && t >= 0 && t < 0.42;
       m.visible = shards || shock || drip || splat;
