@@ -482,12 +482,7 @@ export function quizAction(
     Action,
     {
       type:
-        | "vote"
-        | "answer"
-        | "rematch"
-        | "attack"
-        | "skip-attack"
-        | "ice-tap";
+        "vote" | "answer" | "rematch" | "attack" | "skip-attack" | "ice-tap";
     }
   >,
   now: number,
@@ -700,7 +695,7 @@ export function publicQuiz(
   return {
     votedPlayerIds: Object.keys(q.votes),
     sharedAttacks:
-      display && q.sabotage?.resolved
+      (display || room.studio) && q.sabotage?.resolved
         ? q.sabotage.attacks.map((a) => ({ ...a }))
         : [],
     sessionId: q.sessionId,
