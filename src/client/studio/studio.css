@@ -94,3 +94,140 @@ input[type="range"] {
   width: 110px;
   accent-color: #ffbb56;
 }
+#hud,
+#toast,
+#console,
+#punch {
+  position: fixed;
+  z-index: 3;
+}
+#hud,
+#toast {
+  top: 12px;
+  right: 2%;
+  background: #19162eee;
+  padding: 10px 18px;
+  border-radius: 10px;
+  white-space: pre-line;
+}
+#toast {
+  top: 25%;
+  color: #ffd79c;
+}
+#toast:empty,
+#hud:empty {
+  display: none;
+}
+#console {
+  bottom: 0;
+  left: 6%;
+  width: 88%;
+  box-sizing: border-box;
+  padding: 1.5vh 2vw 3vh;
+  background: linear-gradient(#343153, #19152c);
+  border: 4px solid #ffa956;
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.7;
+  max-height: 54vh;
+  overflow: auto;
+}
+.pad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  perspective: 750px;
+}
+.pad button {
+  flex: 1 1 17%;
+  min-height: 9vh;
+  box-shadow: 0 7px #aa5937;
+  transform: rotateX(7deg);
+  overflow-wrap: anywhere;
+}
+.pad button:hover {
+  background: #fff3ba;
+}
+.pad button:active {
+  transform: translateY(6px);
+}
+.pad .ice {
+  background: #a2eaff;
+}
+time {
+  float: right;
+  color: #76f8de;
+}
+#punch {
+  width: 9vw;
+  height: 17vh;
+  pointer-events: none;
+  transform: translateY(120vh);
+  border-radius: 45% 45% 22% 22%;
+  background: linear-gradient(#ffad73, #eb753e 60%, #ffc14b 61% 72%, teal 73%);
+}
+.blob {
+  position: absolute;
+  width: 31%;
+  height: 62%;
+  border-radius: 35% 60% 43% 58%;
+  background: #120f25;
+  touch-action: none;
+  cursor: grab;
+}
+.slime {
+  background: #b5de46;
+  color: #243511;
+  animation: drop 0.45s ease-out;
+}
+@keyframes drop {
+  from {
+    transform: translateY(-50vh);
+  }
+}
+#setup input {
+  padding: 9px;
+  border-radius: 6px;
+  width: 135px;
+}
+#setup button {
+  margin: 4px 0;
+}
+aside {
+  z-index: 4;
+}
+#punch::before,
+#punch::after {
+  content: "";
+  position: absolute;
+  background: #ff9961;
+  border-radius: 50%;
+}
+#punch::before {
+  width: 35%;
+  height: 40%;
+  left: -14%;
+  top: 18%;
+  transform: rotate(-22deg);
+}
+#punch::after {
+  width: 28%;
+  height: 32%;
+  left: 6%;
+  top: -3%;
+  box-shadow:
+    2.6vw -0.6vh #ffac72,
+    5.1vw 0.4vh #ffa66b;
+}
+#hud {
+  max-width: 55vw;
+  pointer-events: none;
+}
+#toast {
+  pointer-events: none;
+}
+.pad button {
+  width: auto;
+}
