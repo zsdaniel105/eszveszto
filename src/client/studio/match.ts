@@ -8,7 +8,10 @@ const names: Record<AbilityId, string> = {
   "upside-down": "Áramütés",
   roulette: "Kalapács",
 };
-export function match(send: (a: Action) => void) {
+export function match(
+  send: (a: Action) => void,
+  press: (index: number) => void,
+) {
   const panel = document.createElement("section");
   panel.id = "console";
   document.body.appendChild(panel);
@@ -23,7 +26,14 @@ export function match(send: (a: Action) => void) {
   document.body.appendChild(hand);
   const controls: HTMLButtonElement[] = [];
   window.addEventListener("keydown", (e) => {
-    if (panel.hidden || e.repeat || e.ctrlKey || e.altKey) return;
+    if (
+      !document.getElementById("wheel")?.hidden ||
+      panel.hidden ||
+      e.repeat ||
+      e.ctrlKey ||
+      e.altKey
+    )
+      return;
     if (/^[1-4]$/.test(e.key)) controls[Number(e.key) - 1]?.click();
   });
   function update(r: PublicRoom, id: string, now: number) {
@@ -66,6 +76,7 @@ export function match(send: (a: Action) => void) {
       timer.textContent = sec + " mp";
     if (key === previous) return;
     previous = key;
+    panel.classList.remove("physical");
     controls.length = 0;
     panel.replaceChildren();
     function line(text: string) {
@@ -95,6 +106,11 @@ export function match(send: (a: Action) => void) {
       const b = document.createElement("button");
       b.textContent = label;
       b.onclick = () => {
+        press(slot ?? -1);
+        if (panel.classList.contains("physical")) {
+          fn();
+          return;
+        }
         const rect = b.getBoundingClientRect();
         hand.style.left = rect.left + rect.width / 2 + "px";
         hand.style.top = rect.top + "px";
@@ -182,6 +198,7 @@ export function match(send: (a: Action) => void) {
             { duration: 120, iterations: 8, direction: "alternate" },
           );
         }
+        panel.classList.add("physical");
         view.order.forEach((optionIndex, i) => {
           const gone = g.myFinale?.eliminatedOptions.includes(optionIndex);
           const b = button(
@@ -265,5 +282,9 @@ export function match(send: (a: Action) => void) {
     }
   }
   panel.hidden = true;
-  return update;
+  return {
+    update,
+    controls,
+    physical: () => !panel.hidden && panel.classList.contains("physical"),
+  };
 }

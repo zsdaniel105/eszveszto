@@ -1,5 +1,6 @@
+import { avatar } from "./avatar";
 import * as T from "three";
-import { characterById, type PublicRoom, type Pose } from "../../shared/game";
+import { type PublicRoom, type Pose } from "../../shared/game";
 import { floor } from "./floor";
 const gold = "#ffbf56",
   red = "#b72941",
@@ -189,7 +190,9 @@ export function world() {
       });
       if (list.length) target.add(batch);
     }
-  const screen = sign(stage, 0, 3.37, -6.39, 10, 2.05);
+  const mount = new T.Group();
+  stage.add(mount);
+  const screen = sign(mount, 0, 0, 0, 8.5, 1.86);
   const backdrop = part(stage, 0, 2, -6.6, 5, 5, 0.05, dark);
   backdrop.position.y = 2.5;
   const poses = new Map<string, Pose>();
@@ -199,29 +202,17 @@ export function world() {
       body = new T.Group();
     scene.add(group);
     group.add(desk, body);
-    const shirt = part(
-      body,
-      0,
-      0.85,
-      0,
-      0.75,
-      1.35,
-      0.61,
-      [teal, red, gold, "#694aa1"][i % 4],
-      true,
-    );
-    part(body, 0, 1.62, 0, 0.74, 0.74, 0.74, "#ff996a", true);
-    for (const s of [-1, 1])
-      part(body, s * 0.13, 1.66, 0.347, 0.055, 0.098, 0.05, dark, true);
-    const arm = part(body, 0.36, 1.21, 0.33, 0.24, 0.26, 0.6, "#ff996a", true);
+    const animate = avatar(body, i);
     part(desk, 0, 0.55, 0.45, 1.61, 1.1, 0.76, teal);
     for (let k = 0; k < 4; k++)
       part(desk, (k - 1.5) * 0.35, 1.12, 0.64, 0.3, 0.13, 0.32, gold);
-    const label = sign(group, 0, 0.78, 0.85, 1.55, 0.42);
+    const tag = new T.Group();
+    group.add(tag);
+    const label = sign(tag, 0, 2.64, 0, 1.72, 0.39);
     const hit = part(group, 0, 2, 0, 0.92, 0.64, 0.82, red, true);
     const handle = part(hit, 0, -0.84, 0, 0.17, 1.4, 0.2, wood);
     group.visible = false;
-    return { group, arm, shirt, body, desk, label, hit, handle };
+    return { tag, group, animate, body, desk, label, hit, handle };
   });
   return {
     scene,
@@ -248,17 +239,33 @@ export function world() {
               "/" +
               r.players.length,
       );
+      if (g) {
+        // Face the same private projection toward each seat, avoiding side-wall clipping.
+        const view = seat(r, id);
+        const distance = Math.min(
+          8.2,
+          (view.z + 6.25) /
+            (Math.cos(view.yaw) + 0.52 * Math.abs(Math.sin(view.yaw))),
+        );
+        mount.scale.setScalar(distance / 8.2);
+        mount.rotation.y = view.yaw;
+        mount.position.set(
+          view.x - distance * Math.sin(view.yaw),
+          1.85 + distance * 0.217,
+          view.z - distance * Math.cos(view.yaw),
+        );
+      }
       if (g)
         screen(
           g.question?.prompt ??
             (r.phase === "category-vote" ? "KATEGÓRIA" : "ÉSZVESZTŐ"),
         );
       slots.forEach(
-        ({ group, arm, shirt, desk, body, label, hit, handle }, i) => {
+        ({ tag, group, animate, desk, body, label, hit, handle }, i) => {
           const p = r.players[i];
-          group.visible = !!p && (!!g || p.id !== id) && p.connected;
+          group.visible = !!p && p.id !== id && p.connected;
           if (!group.visible) return;
-          shirt.material.color.set(characterById(p.character).color);
+
           const rank = g?.ranking.find((a) => a.id === p.id);
           const angle =
             ((i - (r.players.length - 1) / 2) * Math.PI) /
@@ -266,18 +273,21 @@ export function world() {
           const pose = poses.get(p.id);
           if (g)
             group.position.set(
-              5.8 * Math.sin(angle),
+              6.8 * Math.sin(angle * 0.86),
               0,
-              -0.25 - 4 * Math.cos(angle),
+              -5.9 + 10.7 * Math.cos(angle * 0.86),
             );
           else
             group.position.lerp(
               new T.Vector3(pose?.x ?? i - 3, pose?.y ?? 0, pose?.z ?? 4),
               0.28,
             );
-          group.rotation.y = g ? -angle * 0.42 : Math.PI + (pose?.yaw ?? 0);
+          group.rotation.y = g
+            ? Math.PI + angle * 0.86
+            : Math.PI + (pose?.yaw ?? 0);
           desk.visible = !!g;
-          arm.position.y = g?.answeredPlayerIds.includes(p.id) ? 1.18 : 1.4;
+          animate(p, pose, g, now);
+          tag.rotation.y = -group.rotation.y + (g ? seat(r, id).yaw : 0);
           label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
           const a =
             g?.sharedAttacks.filter(
@@ -308,4 +318,15 @@ export function world() {
       );
     },
   };
+}
+
+export function seat(r: PublicRoom, id: string) {
+  const angle =
+    ((r.players.findIndex((p) => p.id === id) - (r.players.length - 1) / 2) *
+      Math.PI *
+      0.86) /
+    Math.max(2, r.players.length);
+  const x = 6.8 * Math.sin(angle),
+    z = -5.9 + 10.7 * Math.cos(angle);
+  return { x, z, yaw: Math.atan2(x, z + 6.39) };
 }

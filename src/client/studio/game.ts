@@ -1,6 +1,8 @@
+import { fun } from "./fun";
+import { createDesk } from "./desk";
 import * as T from "three";
 import { Player } from "./movement";
-import { world, obstacles } from "./world";
+import { world, obstacles, seat } from "./world";
 import { match } from "./match";
 import {
   CHARACTERS,
@@ -101,7 +103,16 @@ function warn(msg: string) {
 function send(a: Action) {
   link?.send(a).catch((e) => warn(e.message));
 }
-const play = match(send);
+const social = fun(scene, player, camera, warn, () => audio);
+const desk = createDesk();
+const gamePanel = match(send, (i) => {
+  social.tone(340);
+  if (i >= 0) desk.press(i);
+});
+const play = gamePanel.update;
+let look = 0,
+  tilt = 0;
+
 const setup = document.querySelector<HTMLElement>("#setup")!;
 const join = document.querySelector<HTMLButtonElement>("#join")!;
 const settings = document.querySelector<HTMLElement>("#settings")!;
@@ -118,7 +129,7 @@ try {
 }
 resume.hidden = !saved;
 function cue() {
-  if (!audio) return;
+  if (!audio || social.muted()) return;
   const context = audio;
   [262, 330, 392, 523, 392, 523, 784].forEach((hz, i) => {
     const osc = context.createOscillator(),
@@ -149,11 +160,16 @@ function connect(session: Session) {
         document.querySelector<HTMLElement>("#console")!.hidden = true;
       } else if (v !== "online") warn("Kapcsolódás…");
     },
-    pose: (who, pose) => world3d.poses.set(who, pose),
+    pose: (who, pose) => {
+      world3d.poses.set(who, pose);
+      if (pose.event) social.receive(pose);
+    },
     state: (next, who) => {
       const first = !room;
       if (next.game && !room?.game) {
         opened = performance.now();
+        look = tilt = 0;
+        social.wheel.hidden = true;
         cue();
         settings.hidden = true;
         if (document.pointerLockElement) document.exitPointerLock();
@@ -248,6 +264,7 @@ function nearby() {
 function interact() {
   if (!room || room.game) return;
   const p = room.players.find((p) => p.id === id)!;
+  if (social.use()) return;
   switch (nearby()) {
     case "ready":
       send({
@@ -263,14 +280,8 @@ function interact() {
       document.exitPointerLock();
       break;
     case "look":
-      send({
-        type: "character",
-        value:
-          CHARACTERS[
-            (CHARACTERS.findIndex((c) => c.id === p.character) + 1) %
-              CHARACTERS.length
-          ].id,
-      });
+      document.exitPointerLock();
+      social.mirror.showModal();
       break;
   }
 }
@@ -289,16 +300,17 @@ function sync() {
   const now = Date.now() + offset,
     age = performance.now() - opened;
   const opening = r.game && age < 850;
-  if (!r.game && active && now - lastMove > 155) {
-    const pose = {
-      x: player.x,
-      y: player.y,
-      z: player.z,
-      yaw: camera.rotation.y,
-    };
+  if ((active || r.game) && now - lastMove > 155) {
+    const pose = social.pose();
+    if (r.game) {
+      pose.x = pose.y = pose.z = pose.pitch = pose.yaw = 0;
+      pose.event = 0;
+      pose.sit = false;
+    }
     const key = JSON.stringify(pose);
     if (key !== lastPose || now - lastSent > 1800) {
       link?.move(pose);
+      social.clear();
       lastSent = now;
       lastPose = key;
     }
@@ -314,10 +326,12 @@ function sync() {
   world3d.update(r, id, now, 0);
   const p = r.players.find((p) => p.id === id);
   if (r.game) {
-    camera.position.set(0, 3.3, 6.45);
-    camera.rotation.set(-0.16, 0, 0);
+    const station = seat(r, id);
+    camera.position.set(station.x, 1.85, station.z);
+    camera.rotation.set(0.07 + tilt, station.yaw + look, 0);
     play(r, id, now);
-    hud.textContent = "";
+    if (hud.textContent !== "Jobb egér · körbenézés   R · gesztusok")
+      hud.textContent = "Jobb egér · körbenézés   R · gesztusok";
     return true;
   }
   const hint = {
@@ -343,7 +357,8 @@ function sync() {
         Math.max(0, Math.ceil((r.countdown - now) / 1000)) +
         " mp · "
       : "") +
-    hint;
+    (social.hint() || hint) +
+    "  ·  R gesztusok  ·  M hang";
   if (hud.textContent !== text) hud.textContent = text;
   return false;
 }
@@ -355,11 +370,19 @@ function draw() {
   renderer.info.reset();
   renderer.clear();
 
-  camera.position.set(player.x, player.y + 1.58 + offset, player.z);
+  camera.position.set(
+    player.x,
+    player.y + (social.seat() ? 1.15 : 1.58) + offset,
+    player.z,
+  );
 
   const seated = sync();
   renderer.render(scene, camera);
-  if (seated) return;
+  if (seated) {
+    if (room?.game && gamePanel.physical())
+      desk.render(renderer, gamePanel.controls);
+    return;
+  }
   renderHands(
     renderer,
     camera.aspect,
@@ -400,8 +423,10 @@ function loop(now: number) {
   const x = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
   const z = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
   const speed =
-    (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 7.2 : 4.6) /
-    Math.max(1, Math.hypot(x, z));
+    social.seat() || room?.game
+      ? 0
+      : (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 7.2 : 4.6) /
+        Math.max(1, Math.hypot(x, z));
   const c = Math.cos(camera.rotation.y),
     s = Math.sin(camera.rotation.y);
   const steps = Math.ceil(dt * 120);
@@ -412,7 +437,7 @@ function loop(now: number) {
     vx = T.MathUtils.damp(vx, (x * c + z * s) * speed, 16, step);
     vz = T.MathUtils.damp(vz, (z * c - x * s) * speed, 16, step);
     const falling = player.speedY;
-    player.step(vx, vz, step, obstacles);
+    if (!social.seat() && !room?.game) player.step(vx, vz, step, obstacles);
     // Keep the near plane clear of the curtain and sign.
     player.z = Math.max(-6.46, player.z);
     if (player.grounded && falling < -2) landing = 1;
@@ -423,6 +448,7 @@ function loop(now: number) {
   stride = T.MathUtils.damp(stride, player.grounded ? pace / 4.6 : 0, 12, dt);
   phase += dt * (5 + pace);
   time += dt;
+  if (room) social.tick(dt, room, id, Date.now() + offset, pace);
   draw();
   frames++;
   if (now - since >= 500) {
@@ -464,6 +490,7 @@ document.addEventListener("pointerlockchange", () => {
   keys.clear();
   vx = vz = 0;
   cancelAnimationFrame(frame);
+  if (!active && !room?.game) social.wheel.hidden = true;
   if (active || room?.game) {
     last = since = performance.now();
     frames = 0;
@@ -473,10 +500,22 @@ document.addEventListener("pointerlockchange", () => {
 window.addEventListener("blur", () => {
   keys.clear();
   vx = vz = 0;
+  look = tilt = 0;
   if (active) document.exitPointerLock();
 });
 camera.rotation.order = "YXZ";
+document.addEventListener("contextmenu", (e) => {
+  if (room?.game) e.preventDefault();
+});
+window.addEventListener("mouseup", (e) => {
+  if (e.button === 2) look = tilt = 0;
+});
 document.addEventListener("mousemove", (e) => {
+  if (room?.game && e.buttons === 2) {
+    look -= e.movementX * sensitivity;
+    tilt = T.MathUtils.clamp(tilt - e.movementY * sensitivity, -1.1, 1.1);
+    return;
+  }
   if (!active) return;
   camera.rotation.y -= e.movementX * sensitivity;
   camera.rotation.x = T.MathUtils.clamp(
@@ -486,10 +525,11 @@ document.addEventListener("mousemove", (e) => {
   );
 });
 document.addEventListener("keydown", (e) => {
-  if (!active || e.repeat) return;
+  if (e.repeat || (!active && !room?.game)) return;
+  if (social.key(e.code) || room?.game) return;
   if (e.code === "KeyE") interact();
   keys.add(e.code);
-  if (e.code === "Space") {
+  if (e.code === "Space" && !social.seat()) {
     e.preventDefault();
     player.jump();
   }

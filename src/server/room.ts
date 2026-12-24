@@ -424,7 +424,6 @@ export class Room extends DurableObject<Env> {
             !who ||
             who.role !== "player" ||
             !this.room.studio ||
-            this.room.phase !== "lobby" ||
             !actor(this.room, who) ||
             now - (a.lastPose ?? 0) < 120
           )
@@ -449,7 +448,21 @@ export class Room extends DurableObject<Env> {
               this.send(peer, {
                 type: "pose",
                 id: who.id,
-                pose: { x, y, z, yaw },
+                pose: {
+                  x,
+                  y,
+                  z,
+                  yaw,
+                  style: bounded(input.style, 383),
+                  gesture: bounded(input.gesture, 7),
+                  sit: input.sit === true,
+                  event:
+                    this.room.phase === "lobby" ? bounded(input.event, 5) : 0,
+                  pitch:
+                    typeof input.pitch === "number"
+                      ? Math.max(-1.45, Math.min(1.45, input.pitch))
+                      : 0,
+                },
               });
           return;
         }
@@ -599,4 +612,9 @@ export class Room extends DurableObject<Env> {
       this.broadcast();
     });
   }
+}
+function bounded(n: unknown, max: number) {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= max
+    ? n
+    : 0;
 }
