@@ -1,3 +1,4 @@
+import { broadcast, wideShot } from "./broadcast";
 import { entrance } from "./entrance";
 import { furnishLobby } from "./furniture";
 import { dressingMirror } from "./dressing";
@@ -5,7 +6,7 @@ import { sculpt } from "./sculpt";
 import { buildClub, seat } from "./club";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { effects } from "./chaos";
-import { avatar } from "./avatar";
+import { avatar, palette, outfits } from "./avatar";
 import * as T from "three";
 import { type PublicRoom, type Pose } from "../../shared/game";
 import { floor } from "./floor";
@@ -92,6 +93,12 @@ function sign(
         "px sans-serif";
       lines.forEach((l, i) =>
         ctx.fillText(l, 512, (canvas.height * (i + 0.5)) / lines.length, 960),
+      );
+    } else if (label.startsWith("⚡ ")) {
+      ctx.fillText(label.slice(2), 580, canvas.height / 2, 795);
+      ctx.fillStyle = gold;
+      ctx.fill(
+        new Path2D("M100 25 L165 25 115 90 162 90 58 181 88 114 43 114 Z"),
       );
     } else ctx.fillText(label, 512, canvas.height / 2, 940);
     map.needsUpdate = true;
@@ -229,7 +236,7 @@ export function world() {
     vertices.setZ(i, vertices.getZ(i) * (0.94 + 0.136 * y));
   }
   plinth.computeVertexNormals();
-  bodywork.add(plinth, "#1c6768", 0, 0.516, 0.75);
+  plinth.translate(0, 0.516, 0.75);
   casing(1.423, 0.155, 0.808, 0.074, 0.096, 0.75, "#122f40");
   casing(1.37, 0.052, 0.756, 0.024, 0.17, 0.75, "#de9553");
   casing(1.701, 0.169, 0.932, 0.084, 0.906, 0.75, "#163b46");
@@ -368,7 +375,8 @@ export function world() {
     scene.add(group);
     group.add(desk, body);
     const animate = avatar(body, i);
-    desk.add(counter.clone());
+    const enamel = new T.MeshPhongMaterial({ shininess: 22 });
+    desk.add(counter.clone(), new T.Mesh(plinth, enamel));
     const buttons = Array.from({ length: 4 }, () => {
       const key = new T.Mesh(keyShape, keyFinish);
       desk.add(key);
@@ -391,6 +399,7 @@ export function world() {
     group.visible = false;
     return {
       buttons,
+      enamel,
       chair,
       tag,
       group,
@@ -402,6 +411,8 @@ export function world() {
       effect,
     };
   });
+  const actors = slots.map((s) => s.group);
+  const lights = broadcast(stage, key);
   return {
     scene,
     reflect,
@@ -442,6 +453,8 @@ export function world() {
       lobby.visible = true;
       stage.visible = false;
       slots.forEach((s) => (s.group.visible = false));
+      key.color.setHex(0xffe5ce);
+      key.intensity = 1.93;
       gate();
       ready("READY");
     },
@@ -488,11 +501,32 @@ export function world() {
           confetti.instanceMatrix.needsUpdate = true;
         }
       }
-      screen(r, now, aiming, offer);
+      const wide = wideShot(r, now);
+      const age = g ? now - g.startedAt : 0;
+      const recap = wide && r.phase === "results";
+      const best = recap
+        ? Math.min(
+            ...(g?.result?.players ?? [])
+              .filter((a) => a.correct)
+              .map((a) => a.responseTimeMs ?? Infinity),
+          )
+        : Infinity;
+      const former =
+        recap &&
+        g?.ranking.find(
+          (a) =>
+            a.previousRank === 1 &&
+            a.score >
+              (g.result?.players.find((b) => b.playerId === a.id)?.total ?? 0),
+        );
+      const transfer =
+        former && former.rank !== 1 && former.connected && age < 1910;
+      screen(r, now, aiming || wide, offer, id);
       slots.forEach(
         (
           {
             buttons,
+            enamel,
             chair,
             tag,
             group,
@@ -533,21 +567,31 @@ export function world() {
             );
             return;
           }
-          group.visible = !!p && p.id !== id && p.connected;
+          group.visible = !!p && (wide || p.id !== id) && p.connected;
           if (!group.visible) return;
 
           const rank = g?.ranking.find((a) => a.id === p.id);
           const station = seat(r, p.id);
           const pose = poses.get(p.id);
-          if (g) group.position.set(station.x, 0, station.z);
+          const answer = g?.result?.players.find((a) => a.playerId === p.id);
+          const style = pose?.style ?? outfits[i % outfits.length];
+          enamel.color.set(palette[style >> 6] ?? palette[0]);
+          enamel.emissive.setHex(recap && answer?.correct ? 0xffbd52 : 0);
+          enamel.emissiveIntensity = 0.35 * (1 + Math.sin(age * 0.009));
+          if (wide) {
+            const x = (i - (r.players.length - 1) / 2) * 1.86;
+            group.position.set(x, 0.36, -1.82 + 0.019 * x * x);
+          } else if (g) group.position.set(station.x, 0, station.z);
           else
             group.position.lerp(
               new T.Vector3(pose?.x ?? i - 3, pose?.y ?? 0, pose?.z ?? 4),
               0.28,
             );
-          group.rotation.y = g
-            ? Math.PI + station.yaw
-            : Math.PI + (pose?.yaw ?? 0);
+          group.rotation.y = wide
+            ? -group.position.x * 0.028
+            : g
+              ? Math.PI + station.yaw
+              : Math.PI + (pose?.yaw ?? 0);
           if (aiming) {
             const self = seat(r, id);
             halo.rotation.y =
@@ -556,8 +600,10 @@ export function world() {
           }
           halo.visible = aiming && hover === p.id;
           chair.visible = desk.visible = !!g;
-          tag.position.y = g && !aiming ? -1.93 : 0;
-          tag.position.z = g && !aiming ? 1.226 : 0;
+          tag.position.y = wide ? 0.17 : g && !aiming ? -1.93 : 0;
+          tag.scale.setScalar(wide ? 1.17 : 1);
+
+          tag.position.z = g && !aiming && !wide ? 1.226 : 0;
           const alarmed = aiming && hover === p.id;
           const focus = alarmed
             ? id
@@ -578,11 +624,21 @@ export function world() {
             pose,
             g,
             now,
-            Math.atan2(Math.sin(angle), Math.cos(angle)),
+            wide ? 0 : Math.atan2(Math.sin(angle), Math.cos(angle)),
             alarmed,
+            !!transfer,
           );
           tag.rotation.y = aiming ? halo.rotation.y : g ? 0 : -group.rotation.y;
-          label(p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""));
+          const fastest = answer?.correct && answer.responseTimeMs === best;
+          label(
+            recap && answer
+              ? (fastest ? "⚡ " : "") +
+                  (answer.correct ? "✓ " : "× ") +
+                  p.nickname +
+                  " +" +
+                  answer.total
+              : p.nickname + (rank ? " · " + rank.score : p.ready ? " ✓" : ""),
+          );
           const squash = effect(r, p.id, now);
           body.scale.set(1 + squash * 0.28, 1 - squash * 0.47, 1);
           body.rotation.z = squash * 0.16;
@@ -600,6 +656,7 @@ export function world() {
           });
         },
       );
+      lights(r, now, wide, actors);
     },
   };
 }
