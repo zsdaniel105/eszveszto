@@ -2,7 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { presentationAt } from "../../shared/sabotage";
 import type { PublicGame } from "../../shared/game";
-import { paws } from "./hands";
+import { paws, poseHand } from "./hands";
 
 const W = 896,
   H = 336;
@@ -305,6 +305,15 @@ export function surface(
   }
   return {
     aim,
+    fabric,
+    press(slot: number) {
+      if (!active || panel.visible) return;
+      // Mouse ice hits already have the exact pointer coordinates.
+      if (frost.visible && performance.now() - lastHit < 95) return;
+      begin(frost.visible ? 1 : 3);
+      impact.set((slot - 1.5) * 0.43, -0.135, 0.09);
+      hitSide = Number(impact.x >= 0);
+    },
     get hint() {
       return hint;
     },
@@ -360,8 +369,6 @@ export function surface(
       const slot = slotAtAim();
       const b = buttons[slot];
       if (!b || b.disabled || b.style.visibility === "hidden") return;
-      begin(3);
-      impact.set((slot - 1.5) * 0.43, -0.135, 0.09);
       b.click();
     },
     drag() {
@@ -444,6 +451,19 @@ export function surface(
             : Math.sin(Math.PI * Math.sqrt(Math.max(0, t)))
           : 0;
         const follow = over && active && target.x * side >= 0;
+        poseHand(
+          hand,
+          touching
+            ? work === 1
+              ? "fist"
+              : work === 2
+                ? "open"
+                : "point"
+            : follow && frozen
+              ? "fist"
+              : "rest",
+          dt,
+        );
         const rest = rests[i],
           ease = 1 - Math.exp(-22 * dt);
         rest.x +=
@@ -452,17 +472,24 @@ export function surface(
         rest.y += ((follow ? -0.234 + target.y * 0.12 : -0.3) - rest.y) * ease;
         rest.z += ((follow ? 0.211 : 0.15) - rest.z) * ease;
         const height =
-          (work === 1 ? 0.285 : 0.202) +
-          0.12 *
-            Math.max(0, Math.sin(t * 6.28)) *
-            (work === 1 && t < 0.4 ? 1 : 0);
+          (work === 1 ? 0.282 : work === 2 ? 0.182 : 0.227) +
+          (work === 1 ? 0.12 * (1 - reach) : 0);
         hand.position.set(
-          T.MathUtils.lerp(rest.x, impact.x, reach),
-          T.MathUtils.lerp(rest.y, impact.y - 0.035, reach) + defend * 0.38,
+          T.MathUtils.lerp(
+            rest.x,
+            impact.x + (work === 3 ? side * 0.066 : 0),
+            reach,
+          ),
+          T.MathUtils.lerp(
+            rest.y,
+            impact.y - (work === 3 ? 0.094 : 0.035),
+            reach,
+          ) +
+            defend * 0.38,
           T.MathUtils.lerp(rest.z, height, reach) + defend * 0.41,
         );
         hand.rotation.set(
-          0.87 - reach * 0.45,
+          0.87 + reach * (work === 2 ? 0.61 : -0.45),
           side * 0.12,
           -side * (0.32 + defend * 0.4),
         );

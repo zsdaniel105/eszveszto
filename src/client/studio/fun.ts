@@ -373,7 +373,7 @@ export function fun(
     items[0].mesh.geometry,
     items[0].mesh.material,
   );
-  props.add(carriedMesh);
+  carriedMesh.visible = false;
   function tick(
     dt: number,
     r: PublicRoom,
@@ -449,10 +449,6 @@ export function fun(
       const m = items[held === 2 ? 0 : 1].mesh;
       carriedMesh.geometry = m.geometry;
       carriedMesh.material = m.material;
-      carriedMesh.position
-        .set(0.18, -0.13, -0.64)
-        .applyQuaternion(camera.quaternion)
-        .add(camera.position);
     }
     for (const { mesh, v, radius } of items) {
       if (!mesh.visible) continue;
@@ -487,6 +483,10 @@ export function fun(
     }
   }
   return {
+    carriedMesh,
+    get shirtColor() {
+      return palette[style >> 6] ?? palette[0];
+    },
     muted: () => muted,
     tick,
     pose,

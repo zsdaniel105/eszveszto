@@ -19,7 +19,7 @@ import {
   type Session,
 } from "../../shared/game";
 import { RoomConnection, newCredential } from "../transport";
-import { createHands } from "./hands";
+import { createHands, matchSleeves } from "./hands";
 import "./studio.css";
 
 const renderer = new T.WebGLRenderer({ antialias: true });
@@ -537,6 +537,7 @@ function interact() {
   if (social.use()) return;
   switch (nearby()) {
     case "ready":
+      renderHands.tap(time);
       send({
         type: "ready",
         value: !p.ready,
@@ -716,6 +717,7 @@ function draw() {
     player.z,
   );
 
+  matchSleeves(social.shirtColor);
   const seated = sync();
   if (
     seated &&
@@ -723,6 +725,7 @@ function draw() {
     room.phase !== "final-results" &&
     performance.now() - opened >= 850
   ) {
+    desk.top.fabric.color.set(social.shirtColor);
     desk.update(
       seat(room, id),
       gamePanel.physical() ? gamePanel.controls : [],
@@ -758,6 +761,7 @@ function draw() {
     stride,
     player.speedY,
     landing,
+    social.carriedMesh,
   );
 }
 function resize() {
