@@ -92,6 +92,22 @@ export function furnishLobby(lobby: T.Group) {
   turned(-4, 1.36, -1.7, 0.039, 0.037, 0.073, wood);
   turned(-4, 1.404, -1.7, 0.076, 0.066, 0.037, cream);
 
+  // A miniature studio monitor with a pair of rabbit ears.
+  for (const side of [-1, 1]) {
+    set.line(
+      [
+        [-5, 1.93, -2],
+        [-5 + 0.12 * side, 2.06, -2],
+        [-5 + 0.24 * side, 2.18, -2],
+      ],
+      0.016,
+      ink,
+    );
+    set.oval(-5 + 0.24 * side, 2.18, -2, 0.074, 0.074, 0.074, brass);
+    set.oval(-5 + 0.26 * side, 1.54, -1.528, 0.087, 0.041, 0.022, "#f19779");
+  }
+  turned(-5, 1.961, -2, 0.09, 0.14, 0.08, ink);
+  set.oval(-4.077, 1.285, -1.6, 0.071, 0.039, 0.043, cream);
   // Flared mushroom buzzer.
   for (const [y, a, b, h, c] of [
     [0.092, 0.489, 0.525, 0.18, ink],
@@ -119,6 +135,20 @@ export function furnishLobby(lobby: T.Group) {
     pad(x, 0.864, -5.184, 1.081, 0.092, 0.619, 0.045, ink);
     pad(x, 0.544, -5.172, 0.34, 0.282, 0.075, 0.035, ink);
     pad(x, 0.568, -5.13, 0.169, 0.047, 0.012, 0.006, brass);
+    for (const side of [-1, 1]) {
+      pad(x + side * 0.49, 0.898, -4.818, 0.046, 0.067, 0.045, 0.02, cream);
+      for (let j = 0; j < 3; j++)
+        pad(
+          x + side * 0.359,
+          0.555 + j * 0.056,
+          -5.276,
+          0.103,
+          0.022,
+          0.036,
+          0.011,
+          ink,
+        );
+    }
     if (i < 2) {
       turned(x - 0.31, 1.082, -4.944, 0.029, 0.038, 0.168, ink);
       set.oval(x - 0.31, 1.186, -4.944, 0.147, 0.147, 0.147, "#ff594e");
@@ -144,6 +174,8 @@ export function furnishLobby(lobby: T.Group) {
           0.362,
           [cream, "#ec5842", "#7ad6c9"][j + 1],
         );
+        turned(xx, 1.514, -4.991, 0.098, 0.098, 0.09, ink);
+        set.oval(xx, 1.514, -4.892, 0.054, 0.054, 0.014, cream);
         for (const y of [1.342, 1.701])
           turned(xx, y, -4.991, 0.096, 0.096, 0.021, "#e8dacc");
       }
@@ -156,6 +188,15 @@ export function furnishLobby(lobby: T.Group) {
     const z = j * 1.227;
     pad(6.916, 0.737, z, 1.38, 0.339, 1.21, 0.163, "#ef705d");
     pad(7.388, 1.199, z, 0.425, 0.926, 1.213, 0.211, "#d74c57");
+    set.line(
+      [
+        [6.24, 0.745, z - 0.46],
+        [6.218, 0.745, z],
+        [6.24, 0.745, z + 0.46],
+      ],
+      0.014,
+      "#ffb677",
+    );
     set.oval(7.169, 1.221, z, 0.06, 0.104, 0.104, wine);
   }
   for (const s of [-1, 1]) {
@@ -176,5 +217,33 @@ export function furnishLobby(lobby: T.Group) {
     0.764,
     0.544,
   );
+  turned(5, 0.61, 0.4, 0.214, 0.199, 0.022, teal);
+  turned(5, 0.786, 0.4, 0.133, 0.128, 0.031, wine);
+  // A snack beside the mug.
+  turned(5, 0.611, -0.39, 0.25, 0.213, 0.028, cream);
+  set.add(
+    new T.TorusGeometry(0.126, 0.067, 8, 24).rotateX(Math.PI / 2),
+    "#ce753f",
+    5,
+    0.696,
+    -0.39,
+  );
+  set.add(
+    new T.TorusGeometry(0.126, 0.061, 8, 24).rotateX(Math.PI / 2),
+    "#ff9293",
+    5,
+    0.724,
+    -0.39,
+  );
+  for (let i = 0; i < 10; i++)
+    set.oval(
+      5 + 0.126 * Math.cos(i * 2.51),
+      0.784,
+      -0.39 + 0.126 * Math.sin(i * 2.51),
+      0.036,
+      0.012,
+      0.016,
+      i % 2 ? cream : teal,
+    );
   set.build(lobby);
 }
