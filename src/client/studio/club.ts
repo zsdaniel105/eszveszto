@@ -1,3 +1,4 @@
+import { badge, expression } from "./dial";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -172,8 +173,7 @@ export function buildClub(stage: T.Group) {
       );
   }
   pivot.rotation.y = 0;
-  for (const x of [-1, 1])
-    for (const z of [-1, 1]) box(x, 0.49, z, 0.29, 0.34, 0.29, cream, 0.1);
+
   const display = new T.Group();
   stage.add(display);
   const shell = new T.Mesh(
@@ -181,6 +181,13 @@ export function buildClub(stage: T.Group) {
     new T.MeshPhongMaterial({ color: 0xffdeb8, shininess: 24 }),
   );
   display.add(shell);
+  const foot = new RoundedBoxGeometry(0.29, 0.34, 0.29, 2, 0.1);
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const stand = new T.Mesh(foot, shell.material);
+      stand.position.set(x, -1.105, z);
+      display.add(stand);
+    }
   for (const side of [-1, 1]) {
     const bevel = new T.Mesh(
       new RoundedBoxGeometry(2.536, 0.068, 2.536, 2, 0.034),
@@ -190,15 +197,29 @@ export function buildClub(stage: T.Group) {
     display.add(bevel);
   }
   display.position.y = 1.595;
-  for (const [i, list] of batches.entries())
-    stage.add(
-      new T.Mesh(
-        mergeGeometries(list),
-        i
-          ? new T.MeshBasicMaterial({ vertexColors: true })
-          : new T.MeshLambertMaterial({ vertexColors: true }),
+  const decor = new T.MeshLambertMaterial({ vertexColors: true });
+  const strips = new T.MeshBasicMaterial({ vertexColors: true });
+  stage.add(
+    new T.Mesh(mergeGeometries(batches[0]), decor),
+    new T.Mesh(mergeGeometries(batches[1]), strips),
+  );
+  const track = new T.MeshBasicMaterial({ color: 0x95ebd8 });
+  const rails = Array.from({ length: 4 }, (_, i) => {
+    const guide = new T.Group();
+    guide.rotation.y = i * quarter;
+    display.add(guide);
+    const lamp = new T.Mesh(
+      new RoundedBoxGeometry(2.05, 0.038, 0.035, 1, 0.016).translate(
+        1.025,
+        0,
+        0,
       ),
+      track,
     );
+    lamp.position.set(-1.025, -0.943, 1.325);
+    guide.add(lamp);
+    return lamp;
+  });
   const shadow = document.createElement("canvas");
   shadow.width = shadow.height = 128;
   const brush = shadow.getContext("2d")!,
@@ -237,7 +258,13 @@ export function buildClub(stage: T.Group) {
   }
   let last = "",
     seating = "";
-  return (r: PublicRoom, now: number, aiming: boolean, offer?: AbilityId) => {
+  return (
+    r: PublicRoom,
+    now: number,
+    aiming: boolean,
+    offer?: AbilityId,
+    id = "",
+  ) => {
     show(r, now);
     const g = r.game;
     display.visible = !!g && !aiming;
@@ -253,13 +280,38 @@ export function buildClub(stage: T.Group) {
         }
       });
     }
-    if (!g || aiming) return;
+    if (!g) return;
+    const timeLeft = (g.deadline ?? now) - now;
+    const urgent = r.phase === "question" && timeLeft <= 3000;
+    const result = g.result?.players.find((p) => p.playerId === id);
+    const wrong = r.phase === "results" && !result?.correct;
+    const pulse = urgent ? 0.5 + 0.5 * Math.cos(timeLeft * 0.009) : 0;
+    decor.color.setHex(g.isFinale ? 0x967996 : 0xffffff);
+    strips.color
+      .setHex(urgent ? 0xff853c : g.isFinale ? 0xffc260 : 0xffffff)
+      .multiplyScalar(1 + pulse * 0.7);
+    if (aiming) return;
+    const fraction = T.MathUtils.clamp(
+      timeLeft / Math.max(1, (g.deadline ?? now) - g.startedAt),
+      0,
+      1,
+    );
+    track.color.setHex(urgent ? 0xff8b46 : g.isFinale ? 0xffbf59 : 0x95ebd8);
+    for (const rail of rails) {
+      rail.visible = fraction > 0;
+      rail.scale.x = Math.max(0.001, fraction);
+    }
+
     const sec = g.deadline
       ? Math.max(0, Math.ceil((g.deadline - now) / 1000))
       : 0;
     const age = Math.max(0, now - g.startedAt);
     display.position.y =
-      1.595 + (age < 400 ? 0.075 * Math.sin((age * Math.PI) / 400) : 0);
+      1.595 -
+      (r.phase === "question" ? 0.23 : 0) *
+        (1 - T.MathUtils.smoothstep(age, 0, 360));
+    display.position.x =
+      wrong && age < 390 ? 0.067 * Math.sin(age * 0.065) * (1 - age / 390) : 0;
     const key = g.phaseId + "/" + sec + "/" + (offer ?? "");
     if (last === key) return;
     last = key;
@@ -284,20 +336,7 @@ export function buildClub(stage: T.Group) {
     ctx.fill();
     ctx.fillStyle = "#405266";
     ctx.fillRect(72, 164, 1008, 5);
-    if (g.deadline) {
-      ctx.fillStyle = sec <= 4 ? "#ffac73" : "#91e9d8";
-      ctx.fillRect(
-        72,
-        160,
-        1008 *
-          T.MathUtils.clamp(
-            (sec * 1000) / Math.max(1, g.deadline - g.startedAt),
-            0,
-            1,
-          ),
-        12,
-      );
-    }
+    if (g.categoryId) badge(ctx, g.categoryId);
     ctx.textBaseline = "alphabetic";
     ctx.font = "bold 59px sans-serif";
     ctx.fillStyle = "#91e9d8";
@@ -309,10 +348,27 @@ export function buildClub(stage: T.Group) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#fff5df";
+    if (r.phase === "leaderboard" || r.phase === "results") {
+      const ok = !!result?.correct;
+      expression(ctx, ok);
+      ctx.font = "900 68px system-ui,sans-serif";
+      ctx.fillText(
+        ok
+          ? "Szép volt!"
+          : result?.optionIndex == null
+            ? "Lejárt az idő!"
+            : "Majd a következő!",
+        576,
+        804,
+        1010,
+      );
+      map.needsUpdate = true;
+      return;
+    }
     let lines: string[] = [],
       size = offer ? 77 : 100;
     for (; size >= 32; size -= 4) {
-      ctx.font = "bold " + size + "px sans-serif";
+      ctx.font = "800 " + size + "px system-ui,sans-serif";
       lines = [""];
       for (const word of prompt.split(/\s+/)) {
         const line = lines.at(-1)!;
