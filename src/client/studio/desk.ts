@@ -90,6 +90,21 @@ export function createDesk(
     trimPart(x, -0.135, 0.017, 0.397, 0.218, 0.015, 0.007, "#a36438");
     trimPart(x, 0.142, -0.007, 0.422, 0.283, 0.03, 0.015, "#112f3d");
   }
+  for (const side of [-1, 1]) {
+    for (const y of [-0.384, 0.299])
+      trimPart(side * 0.939, y, 0.052, 0.022, 0.004, 0.003, 0.001, "#8f4b33");
+    for (let j = 0; j < 3; j++)
+      trimPart(
+        side * 0.819,
+        -0.371 + j * 0.018,
+        0.005,
+        0.063 - j * 0.012,
+        0.008,
+        0.007,
+        0.003,
+        "#ffc17a",
+      );
+  }
   hardware.build(scene);
   const wear = document.createElement("canvas");
   wear.width = 512;
@@ -171,8 +186,18 @@ export function createDesk(
         if (last === value) return;
         last = value;
         ctx.clearRect(0, 0, width, height);
-        ctx.fillStyle = "#142039";
-        if (width !== 220) ctx.fillRect(0, 0, width, height);
+        if (width !== 220) {
+          const glow = ctx.createLinearGradient(0, 0, 0, height);
+          glow.addColorStop(0, "#273e54");
+          glow.addColorStop(1, "#13192e");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.roundRect(0, 0, width, height, 22);
+          ctx.fill();
+          ctx.strokeStyle = "#579194";
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
         ctx.fillStyle = width === 220 ? "#28182c" : "#fff2c7";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -187,7 +212,7 @@ export function createDesk(
         for (const word of value.split(" ")) {
           if (lines.at(-1)!.length + word.length > 15 && lines.at(-1))
             lines.push("");
-          lines[lines.length - 1] += " " + word;
+          lines[lines.length - 1] += (lines.at(-1) ? " " : "") + word;
         }
         ctx.font =
           "bold " +
@@ -209,6 +234,19 @@ export function createDesk(
     const x = (i - 1.5) * 0.43;
 
     const key = block(x, -0.88, 0.17, 0.378, 0.198, 0.078, 0xffae3b);
+    // Inset finger grips follow the key through swaps and presses.
+    const grips = sculpt();
+    for (const side of [-1, 1])
+      for (let j = 0; j < 3; j++) {
+        grips.add(
+          new RoundedBoxGeometry(0.006, 0.049 - j * 0.008, 0.004, 1, 0.002),
+          "#dc802e",
+          side * (0.108 + j * 0.012),
+          0,
+          0.039,
+        );
+      }
+    grips.build(key);
     const text = display(x, 0.142, 0.395, 0.25, 480, 224);
     const badge = display(x, -0.135, 0.11, 0.105, 220, 160);
     return { key, text, badge, x };
