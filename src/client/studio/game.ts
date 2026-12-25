@@ -670,10 +670,10 @@ function sync() {
     return false;
   }
   const hint = {
-    ready: p?.ready ? "E · Mégsem" : "E · Készen állok!",
+    ready: p?.ready ? "✓ Készen állsz · E · Visszavonás" : "E · Készen állok!",
     host: "E · Játékbeállítások",
     look: "E · Öltöző   R · Pózok",
-    "": "READY → piros gomb",
+    "": p?.ready ? "✓ Készen állsz" : "READY → piros gomb",
   }[nearby()];
   const text =
     (p ? CHARACTERS.find((c) => c.id === p.character)?.name + " · " : "") +

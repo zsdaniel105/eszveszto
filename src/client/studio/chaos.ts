@@ -3,7 +3,7 @@ import * as T from "three";
 import type { AbilityId } from "../../shared/sabotage";
 import type { PublicRoom } from "../../shared/game";
 const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.15),
-  orb = new T.IcosahedronGeometry(0.5, 1),
+  orb = new T.SphereGeometry(0.5, 16, 10),
   rim = new T.TorusGeometry(0.44, 0.055, 6, 20);
 const colors = new Map<number, T.MeshLambertMaterial>();
 const lime = 0xa2dc31,
@@ -30,11 +30,23 @@ function piece(
   parent.add(m);
   return m;
 }
-const bucket = new T.CylinderGeometry(0.49, 0.33, 0.84, 12, 1, true);
+const bucket = new T.CylinderGeometry(0.49, 0.33, 0.84, 24, 1, true);
 function prop(kind: AbilityId) {
   const g = new T.Group();
   switch (kind) {
     case "freeze":
+      piece(g, 0x47bedd, 0, -0.025, -0.036, 0.89, 0.9, 0.87).rotation.z = 0.18;
+      piece(
+        g,
+        0xf1ffff,
+        -0.307,
+        0.24,
+        0.417,
+        0.049,
+        0.18,
+        0.035,
+        orb,
+      ).rotation.z = -0.44;
       for (const s of [-1, 1])
         piece(g, 0xc7faff, s * 0.19, 0.49, 0.05, 0.12, 0.12, 0.12, orb).name =
           "vapor";
@@ -45,6 +57,9 @@ function prop(kind: AbilityId) {
       break;
     case "roulette":
       piece(g, 0xb57138, 0, -0.24, 0, 0.16, 1.06, 0.16);
+      piece(g, ink, 0, -0.594, 0, 0.19, 0.4, 0.19);
+      piece(g, yellow, 0, -0.71, 0, 0.204, 0.066, 0.204);
+      piece(g, yellow, 0, 0.35, 0, 0.23, 0.55, 0.53);
       piece(g, red, 0, 0.35, 0, 1.08, 0.52, 0.5);
       for (const s of [-1, 1])
         piece(g, 0xff7351, s * 0.49, 0.35, 0, 0.2, 0.61, 0.59);
@@ -56,11 +71,15 @@ function prop(kind: AbilityId) {
       piece(g, 0x7242b5, 0.22, -0.28, 0.39, 0.15, 0.26, 0.13, orb).name =
         "drip";
       piece(g, ink, 0, 0, 0, 1.06, 1.06, 1.06, orb);
-      piece(g, 0xb9a5fa, -0.18, 0.21, 0.4, 0.19, 0.13, 0.1, orb);
+      piece(g, 0xfdf0ff, -0.305, 0.097, 0.425, 0.066, 0.066, 0.055, orb);
+      piece(g, 0xb9a5fa, -0.18, 0.21, 0.473, 0.19, 0.13, 0.1, orb);
       piece(g, yellow, 0, 0.51, 0, 0.3, 0.21, 0.3);
       break;
     case "slime":
+      piece(g, 0x27505a, 0, -0.396, 0, 0.774, 0.774, 0.774, rim).rotation.x =
+        Math.PI / 2;
       piece(g, 0x419479, 0, 0, 0, 1, 1, 1, bucket);
+      piece(g, 0xe4ff87, -0.18, 0.539, 0.086, 0.154, 0.154, 0.154, orb);
       piece(g, lime, 0, 0.4, 0, 0.95, 0.27, 0.95, orb);
       piece(g, yellow, 0, 0.41, 0, 1.1, 1.1, 1.1, rim).rotation.x = Math.PI / 2;
       for (let i = -1; i <= 1; i++)
@@ -68,6 +87,7 @@ function prop(kind: AbilityId) {
       break;
     case "shuffle":
       for (const s of [-1, 1]) {
+        piece(g, 0xd06b36, 0, s * 0.21 - 0.028, -0.04, 0.96, 0.177, 0.18);
         piece(g, yellow, 0, s * 0.21, 0, 0.94, 0.14, 0.19);
         piece(
           g,
@@ -83,6 +103,8 @@ function prop(kind: AbilityId) {
       }
       break;
     case "upside-down":
+      for (const side of [-1, 1])
+        piece(g, 0x548692, 0, side * 0.44, -0.19, 0.887, 0.12, 0.48);
       piece(g, 0x214458, 0, 0, -0.19, 0.84, 1, 0.44);
       for (const s of [-1, 1]) {
         piece(g, 0xe3b674, s * 0.25, 0.55, -0.18, 0.15, 0.18, 0.18);

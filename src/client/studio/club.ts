@@ -106,8 +106,22 @@ export function buildClub(stage: T.Group) {
     if (i % 4 === 0)
       for (let j = -3; j <= 3; j++)
         box(j * 0.19, 2.87, -7.78, 0.12, 5.52, 0.21, wood, 0.035);
-    if (i % 4 === 2)
+    if (i % 4 === 2) {
       box(0, 3.22, -7.78, 0.092, 2.4, 0.09, 0x98ecdc, 0.04, true);
+      for (const side of [-1, 1]) {
+        box(0.15 * side, 3.22, -7.79, 0.034, 1.6, 0.056, 0xfab975, 0.016);
+        paint(
+          new T.OctahedronGeometry(0.115).scale(1, 1.55, 0.5),
+          0,
+          3.22 + side * 1.45,
+          -7.76,
+          cream,
+          true,
+        );
+      }
+    }
+    box(0, 1.1, -7.768, 1.578, 0.042, 0.043, 0xe2a056);
+    box(0, 0.103, -7.76, 1.578, 0.18, 0.062, 0x392538);
   }
   for (let i = 0; i < 4; i++) {
     pivot.rotation.y = quarter * i + 0.76;
@@ -117,9 +131,24 @@ export function buildClub(stage: T.Group) {
       box(k * 1.18, 0.62, -6.61, 1.16, 0.33, 1.06, 0xb85a5f, 0.14);
     box(-1, 0.99, -6.83, 0.74, 0.56, 0.26, 0xffac4e, 0.12);
     box(1, 0.99, -6.83, 0.74, 0.56, 0.26, 0x317c76, 0.12);
+    for (const side of [-1, 1]) {
+      box(side * 1.8, 0.708, -6.599, 0.262, 0.581, 1.054, 0x893047, 0.127);
+      box(side * 1.8, 0.988, -6.599, 0.252, 0.068, 1.012, 0xe48164, 0.034);
+      for (let j = 0; j < 3; j++)
+        paint(
+          new T.SphereGeometry(0.046, 10, 7),
+          side * (0.23 + j * 0.48),
+          1.361,
+          -6.953,
+          0x792940,
+        );
+    }
     pivot.rotation.y += 0.38;
     disc(0.36, 0.39, 0.72, 0x204853, false, -6.68);
     disc(0.76, 0.53, 0.09, wood, false, -6.68);
+    disc(0.822, 0.199, 0.038, 0xd8974c, false, -6.68);
+    disc(1.058, 0.343, 0.03, 0xd8974c, false, -6.68);
+    disc(1.39, 0.174, 0.025, 0xdd9148, false, -6.68);
     disc(0.95, 0.065, 0.36, cream, false, -6.68);
     paint(
       new T.CylinderGeometry(0.17, 0.33, 0.33, 18),
@@ -152,6 +181,14 @@ export function buildClub(stage: T.Group) {
     new T.MeshPhongMaterial({ color: 0xffdeb8, shininess: 24 }),
   );
   display.add(shell);
+  for (const side of [-1, 1]) {
+    const bevel = new T.Mesh(
+      new RoundedBoxGeometry(2.536, 0.068, 2.536, 2, 0.034),
+      new T.MeshPhongMaterial({ color: 0xde8c51, shininess: 32 }),
+    );
+    bevel.position.y = side * 1.005;
+    display.add(bevel);
+  }
   display.position.y = 1.595;
   for (const [i, list] of batches.entries())
     stage.add(
@@ -247,6 +284,20 @@ export function buildClub(stage: T.Group) {
     ctx.fill();
     ctx.fillStyle = "#405266";
     ctx.fillRect(72, 164, 1008, 5);
+    if (g.deadline) {
+      ctx.fillStyle = sec <= 4 ? "#ffac73" : "#91e9d8";
+      ctx.fillRect(
+        72,
+        160,
+        1008 *
+          T.MathUtils.clamp(
+            (sec * 1000) / Math.max(1, g.deadline - g.startedAt),
+            0,
+            1,
+          ),
+        12,
+      );
+    }
     ctx.textBaseline = "alphabetic";
     ctx.font = "bold 59px sans-serif";
     ctx.fillStyle = "#91e9d8";
