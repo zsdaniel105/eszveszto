@@ -59,7 +59,7 @@ export function sculpt() {
   function line(path: [number, number, number][], radius: number, c: string) {
     add(strand(path, radius), c);
   }
-  function build(group: T.Group) {
+  function build(group: T.Object3D) {
     const m = new T.Mesh(mergeGeometries(parts), cloth);
     group.add(m);
     return m;
@@ -120,6 +120,7 @@ export function portrait(root: T.Group, index: number) {
   }
   head.computeVertexNormals();
   base.add(head, "#ffbc91");
+  base.oval(-0.011, -0.023, 0.479, 0.034, 0.016, 0.01, "#ffdaae");
   base.oval(0, -0.039, 0.448, 0.106, 0.077, 0.074, "#ff9e76");
   const glasses = sculpt(),
     stache = sculpt(),
@@ -323,6 +324,19 @@ export function portrait(root: T.Group, index: number) {
     0.451,
   );
   hat.oval(0, 0.409, 0.474, 0.062, 0.068, 0.026, "#e67a46");
+  // Piped panel seams follow the crown of the baseball cap.
+  for (const side of [-1, 1])
+    hat.line(
+      [
+        [side * 0.306, 0.244, 0.397],
+        [side * 0.293, 0.365, 0.379],
+        [side * 0.238, 0.505, 0.308],
+        [side * 0.14, 0.605, 0.181],
+        [0, 0.642, 0],
+      ],
+      0.008,
+      "#46aba0",
+    );
   const top = sculpt();
   top.add(
     hatShell([
@@ -357,6 +371,13 @@ export function portrait(root: T.Group, index: number) {
     "#ea604c",
   );
   top.oval(0.218, 0.379, 0.367, 0.107, 0.107, 0.062, cream);
+  top.add(
+    new T.TorusGeometry(0.053, 0.009, 6, 16).rotateY(0.5),
+    "#f6a744",
+    0.229,
+    0.379,
+    0.383,
+  );
   const fringe = hair.build(face),
     bun = locks.build(face),
     specs = glasses.build(face),
@@ -381,8 +402,8 @@ export function portrait(root: T.Group, index: number) {
   const happy = sculpt();
   const eyes = [-1, 1].map((s) => {
     const eye = sculpt();
-    eye.oval(0, 0, 0, 0.098, 0.14, 0.064, "#241b2d");
-    eye.oval(-0.014, 0.027, 0.03, 0.029, 0.032, 0.012, "#fff9e1");
+    eye.oval(0, 0, 0, 0.107, 0.147, 0.069, "#241b2d");
+    eye.oval(-0.014, 0.027, 0.033, 0.034, 0.038, 0.012, "#fff9e1");
     eye.oval(0.017, -0.028, 0.028, 0.012, 0.012, 0.01, "#e1ab83");
     const m = eye.build(face);
     m.position.set(s * 0.164, 0.029, 0.417);
@@ -559,6 +580,19 @@ export function garments(root: T.Group, index: number) {
     "#392439",
   );
   trim.oval(0, 0.985, 0.35, 0.047, 0.096, 0.026, "#ffc257");
+  trim.oval(0, 0.972, 0.364, 0.021, 0.032, 0.009, "#99523d");
+  for (const side of [-1, 1]) {
+    trim.line(
+      [
+        [side * 0.054, 0.636, 0.346],
+        [side * 0.155, 0.652, 0.319],
+        [side * 0.206, 0.674, 0.297],
+      ],
+      0.006,
+      "#ffbc76",
+    );
+    trim.oval(side * 0.089, 1.066, 0.323, 0.05, 0.052, 0.02, "#d68c49");
+  }
   trim.build(root);
   return shirt;
 }
@@ -623,6 +657,23 @@ export function sneaker(root: T.Group, side: number) {
       0.012,
       "#cb7951",
     );
+  // Contrast heel patch and a curved stripe on the outside of each sneaker.
+  leg.line(
+    [
+      [side * 0.143, -0.125, -0.098],
+      [side * 0.152, -0.145, 0.003],
+      [side * 0.15, -0.109, 0.095],
+    ],
+    0.016,
+    "#24827f",
+  );
+  leg.add(
+    new RoundedBoxGeometry(0.125, 0.094, 0.035, 1, 0.017),
+    "#298587",
+    0,
+    -0.125,
+    -0.155,
+  );
   const shoe = leg.build(root);
   shoe.position.x = side * 0.174;
   shoe.rotation.y = side * 0.129;
