@@ -54,6 +54,7 @@ export function avatar(parent: T.Group, index: number) {
     now: number,
     targetAngle = 0,
     alarmed = false,
+    hideCrown = false,
   ) => {
     const style = pose?.style ?? outfits[index % outfits.length];
     shirt.material.color.set(
@@ -96,7 +97,7 @@ export function avatar(parent: T.Group, index: number) {
       t,
       emote,
       emote === 5 ? 0 : gaze,
-      standing?.rank === 1 && standing.score > 0,
+      !hideCrown && standing?.rank === 1 && standing.score > 0,
     );
     for (const { s, foot, arm, upper } of sides) {
       foot.position.z =

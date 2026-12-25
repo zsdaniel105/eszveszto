@@ -1,3 +1,4 @@
+import { symbols } from "./dial";
 import { ceremony } from "./party";
 import { categoryById, type PublicRoom, type Action } from "../../shared/game";
 import { presentationAt, type AbilityId } from "../../shared/sabotage";
@@ -41,6 +42,7 @@ export function match(
   function update(r: PublicRoom, id: string, now: number) {
     const g = r.game;
     panel.hidden = !g;
+    panel.dataset.phase = r.phase;
     if (!g) {
       phase = "";
       previous = "";
@@ -120,6 +122,17 @@ export function match(
     const clock = document.createElement("time");
     clock.textContent = sec + " mp";
     if (g.deadline) header.appendChild(clock);
+    if (r.phase === "question" && q) {
+      const category = categoryById(q.categoryId);
+      header.textContent = category?.name ?? "Kvíz";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "-36 -36 72 72");
+      const icon = document.createElementNS(svg.namespaceURI, "path");
+      icon.setAttribute("d", symbols[category?.id ?? "mixed"] ?? symbols.mixed);
+      svg.appendChild(icon);
+      header.insertBefore(svg, header.firstChild);
+      if (g.isFinale) header.append(" · Döntő");
+    }
     const buttons = line("");
     buttons.className = "pad";
     function button(label: string, fn: () => void, slot?: number) {
@@ -244,7 +257,27 @@ export function match(
         });
         break;
       }
-      case "results":
+      case "results": {
+        const mine = g.result?.players.find((a) => a.playerId === id);
+        header.replaceChildren();
+        const chip = document.createElement("strong");
+        chip.className = mine?.correct ? "scored" : "missed";
+        chip.textContent = mine?.correct
+          ? "✓  +" + mine.total + " pont"
+          : mine?.optionIndex == null
+            ? "Időn túl"
+            : "×  Rossz válasz";
+        if (mine?.correct)
+          for (let i = 0; i < 4; i++) {
+            const star = document.createElement("span");
+            star.textContent = "✦";
+            star.setAttribute("aria-hidden", "true");
+            chip.appendChild(star);
+          }
+        header.appendChild(chip);
+        header.append(
+          (me?.score ?? 0) + " pont · " + (me?.rank ?? "–") + ". hely",
+        );
         line(
           "Helyes válasz · " +
             (q?.options[g.result?.correctIndex ?? 0] ?? "") +
@@ -252,6 +285,7 @@ export function match(
             (g.result?.explanation ?? ""),
         );
         break;
+      }
       default:
         line(
           g.ranking

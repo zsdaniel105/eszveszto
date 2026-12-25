@@ -70,10 +70,7 @@ export function sculpt() {
 const cream = "#ffe5b0",
   brown = "#482332",
   skin = "#ffa572";
-export function portrait(root: T.Group, index: number) {
-  const face = new T.Group();
-  face.position.y = 1.625;
-  face.scale.set(1.115, 1.065, 1.07);
+export function buildCrown(face: T.Group) {
   const crown = sculpt();
   crown.add(new T.CylinderGeometry(0.235, 0.197, 0.097, 14), "#ffb92c");
   for (let i = 0; i < 6; i++) {
@@ -82,7 +79,13 @@ export function portrait(root: T.Group, index: number) {
     crown.add(new T.ConeGeometry(0.093, 0.17, 5), "#ffce51", x, 0.112, z);
     crown.oval(x, 0.196, z, 0.057, 0.057, 0.057, "#fff1a5");
   }
-  const prize = crown.build(face);
+  return crown.build(face);
+}
+export function portrait(root: T.Group, index: number) {
+  const face = new T.Group();
+  face.position.y = 1.625;
+  face.scale.set(1.115, 1.065, 1.07);
+  const prize = buildCrown(face);
 
   root.add(face);
   const hairColor = ["#613a31", "#a55432", "#412b38", "#905131"][index % 4];

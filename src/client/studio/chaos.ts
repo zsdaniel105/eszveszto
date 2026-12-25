@@ -133,9 +133,8 @@ export function effects(parent: T.Object3D, local = false) {
   parent.add(root);
   const hammer = model("roulette"),
     pail = model("slime"),
-    bomb = model("ink"),
     bolt = model("upside-down");
-  root.add(hammer, pail, bomb, bolt);
+  root.add(hammer, pail, bolt);
   const cap = piece(root, lime, 0, 2, 0, 1.04, 0.34, 0.94, orb);
   const ice = new T.Mesh(box, iceMaterial);
   ice.position.set(0, 1, 0.5);
@@ -183,23 +182,26 @@ export function effects(parent: T.Object3D, local = false) {
         (a) =>
           a.outcome === "applied" && a.targetId === id && a.abilityId === kind,
       );
-    const shock = has("upside-down") && t > -0.3 && t < 2.4;
-    const slam = has("roulette") && t > -0.72 && t < 1.4;
+    // Land before the reveal ends, while the whole cast is still visible.
+    const impact = t + 0.48;
+    const shock = has("upside-down") && impact > -0.3 && impact < 2.4;
+    const slam = has("roulette") && impact > -0.72 && impact < 1.4;
     const slime = has("slime"),
       tint = has("ink");
     pail.visible = slime && t < 0.45;
     pail.position.set(-0.48, 2.85 + Math.max(0, -t - 0.65) * 3, 0);
     pail.rotation.z = Math.min(2.96, Math.max(0, (t + 0.95) * 3.9));
     cap.visible = slime && !local && t > -0.1;
-    bomb.visible = tint && t < 0;
-    bomb.position.set(-t * 2, 1.8 + Math.sin(-t * 3), -t * 4 + 0.3);
-    stain.visible = tint && !local && t >= 0 && t < 4;
+    stain.visible = tint && !local && impact >= 0 && t < 4;
     hammer.visible = slam && t < 0.52;
-    hammer.position.set(0.38, 2.42 + Math.abs(t) * 2.6, 0.38);
-    hammer.rotation.z = -0.22 + Math.min(1, Math.abs(t) * 2);
-    const squash = slam ? Math.max(0, 1 - Math.abs(t - 0.07) * 3) : 0;
+    hammer.position.set(0.38, 2.36 + Math.abs(impact) * 2.6, 0.38);
+    hammer.rotation.z = -0.22 + Math.min(1, Math.abs(impact) * 2);
+    const squash = slam
+      ? Math.max(0, 1 - Math.abs(impact - 0.06) * 4) -
+        0.24 * Math.max(0, 1 - Math.abs(impact - 0.39) * 8)
+      : 0;
     stars.forEach((m, i) => {
-      m.visible = slam && t >= 0;
+      m.visible = slam && impact >= 0;
       const a = t * 6 + (i * Math.PI) / 2;
       m.position.set(
         0.78 * Math.cos(a),
@@ -213,7 +215,12 @@ export function effects(parent: T.Object3D, local = false) {
     bolt.rotation.z = Math.sin(t * 27) * 0.3;
     hair.forEach((m, i) => {
       m.visible = shock && !local;
-      m.rotation.z = (2 - i) * 0.23;
+      const lift =
+        T.MathUtils.smoothstep(impact, -0.28, 0.04) *
+        (1 - T.MathUtils.smoothstep(impact, 1.8, 2.4));
+      m.position.y = 2.12 + 0.32 * lift;
+      m.scale.y = 0.24 + 0.53 * lift;
+      m.rotation.z = (2 - i) * 0.23 + 0.06 * Math.sin(t * 35 + i);
     });
     smoke.forEach((m, i) => {
       m.visible = shock && t > 0.24;
@@ -228,14 +235,16 @@ export function effects(parent: T.Object3D, local = false) {
         (r.game!.sharedAttacks.filter((a) => a.targetId === id).length > 1
           ? 4
           : 15);
-    ice.visible = frozen && !local;
+    const growth = T.MathUtils.smoothstep(t, -1.55, 0);
+    ice.scale.set(1.72 * growth, 0.75 * growth, 1);
+    ice.visible = frozen && !local && growth > 0;
     if (wasIce && !frozen) broken = now;
     wasIce = frozen;
     const burst = broken >= 0 ? (now - broken) / 750 : 2;
     dust.forEach((m, i) => {
       const shards = !local && burst < 1;
       const drip = slime && t > -0.48 && t < 0.55;
-      const splat = tint && t >= 0 && t < 0.42;
+      const splat = tint && impact >= 0 && impact < 0.57;
       m.visible = shards || shock || drip || splat;
       if (!m.visible) return;
       const a = i * 2.4;
@@ -256,7 +265,9 @@ export function effects(parent: T.Object3D, local = false) {
           0.32 * Math.sin(a),
         );
       else {
-        const radius = splat ? t * 4.2 : 0.55 + Math.sin(t * 21 + i) * 0.39;
+        const radius = splat
+          ? impact * 3.3
+          : 0.55 + Math.sin(t * 21 + i) * 0.39;
         m.position.set(radius * Math.cos(a), 1.6 + radius * Math.sin(a), 0.53);
       }
     });

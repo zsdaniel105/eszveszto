@@ -251,7 +251,8 @@ export function createDesk(
     const badge = display(x, -0.135, 0.11, 0.105, 220, 160);
     return { key, text, badge, x };
   });
-  const status = display(0, -0.365, 1.045, 0.105, 960, 80);
+  const drum = display(-0.443, -0.365, 0.122, 0.092, 180, 130);
+  const status = display(0.075, -0.365, 0.895, 0.105, 960, 80);
   let score = 0,
     owner = "",
     scoreFrom = 0,
@@ -287,6 +288,8 @@ export function createDesk(
       choices: readonly AbilityId[],
       state: PublicGame,
       id: string,
+      outfit: string,
+      results: boolean,
     ) {
       anchor.visible = true;
       anchor.position.set(station.x, 0, station.z);
@@ -295,7 +298,24 @@ export function createDesk(
       scene.scale.x =
         0.85 * Math.min(1, aspect * Math.tan((fov * Math.PI) / 360) * 1.08);
       const me = state.ranking.find((p) => p.id === id);
+      const result = results
+        ? state.result?.players.find((a) => a.playerId === id)
+        : null;
+      shell.material.color.set(outfit);
+      base.material.color.set(outfit).multiplyScalar(0.53);
+      shell.material.emissive.setHex(result?.correct ? 0xffc162 : 0);
+      shell.material.emissiveIntensity = Math.max(
+        0,
+        1 - (now - state.startedAt) / 440,
+      );
       if (me) {
+        const flip =
+          results && me.rank !== me.previousRank
+            ? T.MathUtils.smoothstep(now - state.startedAt, 0, 420)
+            : 1;
+        drum.m.position.z = 0.011;
+        drum.m.scale.y = Math.max(0.04, Math.abs(Math.cos(flip * Math.PI)));
+        drum.write("#" + (flip < 0.5 ? me.previousRank : me.rank));
         if (owner !== id) {
           owner = id;
           score = scoreFrom = scoreTo = me.score;
@@ -314,8 +334,6 @@ export function createDesk(
             "   •   " +
             score +
             " pont   •   " +
-            me.rank +
-            ". hely   •   " +
             state.round +
             "/" +
             state.totalQuestions,
@@ -346,7 +364,7 @@ export function createDesk(
         pair.forEach((m) => (m.visible = i < choices.length)),
       );
       const t = Math.min(1, (performance.now() - start) / 320);
-      const reach = Math.sin(t * Math.PI);
+      const reach = Math.sin(Math.sqrt(t) * Math.PI);
       top.update(game, now, choices.length > 0);
       if (offerKey !== choices.join(",")) {
         offerKey = choices.join(",");
@@ -402,7 +420,9 @@ export function createDesk(
               Math.PI * Number(anim.effect?.getComputedTiming().progress ?? 0),
             ) * 0.105
           : 0;
-        text.m.position.z = 0.009 + lift;
+        const aimed = top.hover === i && !button.disabled;
+        text.m.position.z = 0.009 + lift + (aimed ? 0.021 : 0);
+        text.m.scale.setScalar(aimed ? 1.035 : 1);
         const shift = i === pressed ? reach * 0.045 : 0;
         const left = button.getBoundingClientRect().left;
         const px = (left / innerWidth) * 2 - 1 + 0.215;
@@ -411,9 +431,9 @@ export function createDesk(
           badge.m.position.x =
             Number.isFinite(px) ? px : x;
         key.position.y = -0.135;
-        const aimed = top.hover === i && !button.disabled;
         key.material.emissive.setHex(aimed ? 0x724010 : 0);
-        key.position.z = 0.055 - shift * 0.63 + lift + (aimed ? 0.017 : 0);
+        key.position.z =
+          0.055 - shift * 1.05 + lift + (aimed ? 0.017 * (1 - reach) : 0);
         badge.m.position.y = -0.135;
         badge.m.position.z = key.position.z + 0.041;
         text.write(v.slice(8));
