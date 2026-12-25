@@ -1,3 +1,4 @@
+import { entrance } from "./entrance";
 import { furnishLobby } from "./furniture";
 import { dressingMirror } from "./dressing";
 import { sculpt } from "./sculpt";
@@ -10,7 +11,6 @@ import { type PublicRoom, type Pose } from "../../shared/game";
 import { floor } from "./floor";
 const gold = "#ffbf56",
   red = "#b72941",
-  teal = "#157b81",
   dark = "#241731",
   wood = "#773f34";
 const cube = new T.BoxGeometry(),
@@ -52,7 +52,7 @@ function sign(
   map.colorSpace = T.SRGBColorSpace;
   const panel = new T.Mesh(
     new T.PlaneGeometry(w, h),
-    new T.MeshBasicMaterial({ map }),
+    new T.MeshBasicMaterial({ map, alphaTest: 0.45 }),
   );
   panel.position.set(x, y, z);
   parent.add(panel);
@@ -60,11 +60,20 @@ function sign(
   return (label: string) => {
     if (label === last) return;
     last = label;
-    ctx.fillStyle = dark;
-    ctx.fillRect(0, 0, 1024, canvas.height);
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 12;
-    ctx.strokeRect(0, 0, 1024, canvas.height);
+    ctx.clearRect(0, 0, 1024, canvas.height);
+    ctx.beginPath();
+    ctx.roundRect(
+      6,
+      6,
+      1012,
+      canvas.height - 12,
+      Math.min(canvas.height * 0.32, 74),
+    );
+    ctx.fillStyle = label.includes("ON AIR") ? "#b9203e" : "#1a2037";
+    ctx.fill();
+    ctx.strokeStyle = label.endsWith("✓") ? "#95ffdd" : gold;
+    ctx.lineWidth = 11;
+    ctx.stroke();
     ctx.fillStyle = "#fff0bc";
     ctx.font =
       "italic 900 " + Math.floor(canvas.height * 0.58) + "px sans-serif";
@@ -106,7 +115,7 @@ export function world() {
   key.position.set(4, 7, 4);
   scene.add(key);
   stage.visible = false;
-  lobby.add(floor([]));
+  lobby.add(floor(obstacles));
   const box = (
     ...args: Parameters<typeof part> extends [unknown, ...infer P] ? P : never
   ) => part(fixed, ...args);
@@ -132,18 +141,9 @@ export function world() {
   }
   box(0, 4.75, -7, 4, 2.5, 0.2, dark);
   sign(lobby, 0, 4.8, -6.49, 5.7, 1.1)("ÉSZVESZTŐ");
-  const ready = sign(lobby, 0, 3.85, -6.53, 3, 0.54);
+  const ready = sign(lobby, 0, 3.85, -6.36, 3, 0.54);
   scene.background = new T.Color("#ffdf94");
-  const doors = [-1, 1].map((s) => {
-    const g = new T.Group();
-    lobby.add(g);
-    g.position.z = -6.65;
-    part(g, 0, 1.75, 0, 1.99, 3.5, 0.15, teal);
-    part(g, 0, 2.45, 0.1, 0.8, 0.8, 0.11, gold, true);
-    part(g, 0, 2.45, 0.14, 0.69, 0.69, 0.11, dark, true);
-    part(g, -s * 0.79, 1.3, 0.13, 0.09, 0.48, 0.12, gold);
-    return g;
-  });
+  const gate = entrance(lobby);
   const shellSize = fixed.children.length;
   furnishLobby(lobby);
   sign(lobby, -5.5, 3, -6.7, 3.2, 0.73)("RECEPCIÓ");
@@ -179,10 +179,13 @@ export function world() {
         true,
       );
 
+  box(0, 5.43, 0, 0.54, 0.28, 0.54, wood, true);
+  box(0, 5.32, 0, 0.38, 0.17, 0.38, "#ffe0a2", true);
   const fan = new T.Group();
   lobby.add(fan);
   for (let i = 0; i < 3; i++) {
     const blade = part(fan, 0, 5.45, 0, 0.26, 0.09, 1.6, gold);
+    blade.geometry = new RoundedBoxGeometry(1, 1, 1, 2, 0.32);
     blade.rotation.y = i * 2.094;
     blade.translateZ(0.8);
   }
@@ -258,6 +261,20 @@ export function world() {
       0.357,
       1.102,
     );
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      casing(
+        0.078 - i * 0.015,
+        0.02,
+        0.026,
+        0.009,
+        0.768 - i * 0.056,
+        1.058,
+        "#edb06a",
+        s * 0.657,
+      );
+    casing(0.093, 0.037, 0.75, 0.017, 1.041, 0.733, "#ffbc73", s * 0.893);
+  }
   const counter = bodywork.build(new T.Group());
   const keyShape = new RoundedBoxGeometry(0.298, 0.116, 0.312, 3, 0.051);
   const keyFinish = new T.MeshPhongMaterial({ color: 0xffb046, shininess: 19 });
@@ -297,6 +314,53 @@ export function world() {
     );
   podium.add(confetti);
   const poses = new Map<string, Pose>();
+  // All seats share the same moulded shell, piping and swivel base.
+  const upholstery = sculpt();
+  upholstery.add(
+    new T.CylinderGeometry(0.29, 0.38, 0.09, 24),
+    "#192637",
+    0,
+    0.055,
+    0,
+  );
+  upholstery.add(
+    new T.CylinderGeometry(0.087, 0.13, 0.44, 16),
+    gold,
+    0,
+    0.27,
+    0,
+  );
+  upholstery.add(
+    new RoundedBoxGeometry(1.06, 0.26, 0.94, 3, 0.128),
+    red,
+    0,
+    0.54,
+    0,
+  );
+  upholstery.add(
+    new RoundedBoxGeometry(1.07, 0.049, 0.95, 2, 0.024),
+    "#ffa665",
+    0,
+    0.518,
+    0,
+  );
+  upholstery.add(
+    new RoundedBoxGeometry(1.07, 0.94, 0.26, 3, 0.129).rotateX(-0.14),
+    red,
+    0,
+    0.96,
+    -0.4,
+  );
+  upholstery.add(
+    new RoundedBoxGeometry(0.94, 0.76, 0.214, 3, 0.105).rotateX(-0.14),
+    "#df5861",
+    0,
+    1,
+    -0.336,
+  );
+  for (const s of [-1, 1])
+    upholstery.oval(s * 0.228, 1.15, -0.25, 0.07, 0.07, 0.046, "#ac3445");
+  const seatShell = upholstery.build(new T.Group());
   const slots = Array.from({ length: 8 }, (_, i) => {
     const group = new T.Group(),
       desk = new T.Group(),
@@ -312,10 +376,7 @@ export function world() {
     });
     const chair = new T.Group();
     group.add(chair);
-    part(chair, 0, 0.28, 0, 0.21, 0.56, 0.21, dark);
-    part(chair, 0, 0.54, 0, 1.05, 0.26, 0.94, red, true);
-    part(chair, 0, 0.92, -0.38, 1.05, 1, 0.28, red, true);
-
+    chair.add(seatShell.clone());
     const tag = new T.Group();
     group.add(tag);
     const label = sign(tag, 0, 2.64, 0, 1.465, 0.295);
@@ -381,7 +442,7 @@ export function world() {
       lobby.visible = true;
       stage.visible = false;
       slots.forEach((s) => (s.group.visible = false));
-      doors.forEach((d, i) => (d.position.x = i ? 1 : -1));
+      gate();
       ready("READY");
     },
     update(
@@ -397,19 +458,10 @@ export function world() {
       lobby.visible = !g;
       stage.visible = !!g;
       fan.rotation.y = now * 0.001;
-      doors.forEach(
-        (d, i) => (d.position.x = (i ? 1 : -1) * (1 + 2 * opening)),
-      );
-      ready(
-        opening
-          ? "ON AIR"
-          : r.countdown
-            ? "ON AIR · " + Math.max(0, Math.ceil((r.countdown - now) / 1000))
-            : "READY " +
-              r.players.filter((p) => p.ready).length +
-              "/" +
-              r.players.length,
-      );
+      if (!g) {
+        gate(r, id, now, opening);
+        ready(opening || r.countdown ? "●  ON AIR" : "STÚDIÓ  01");
+      }
       const final = r.phase === "final-results";
       podium.visible = final;
       if (final && g) {
