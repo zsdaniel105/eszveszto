@@ -181,12 +181,37 @@ function makeHands() {
     ],
     0x123e50,
   );
-  const snap = new T.CylinderGeometry(0.019, 0.021, 0.01, 16).translate(
-    0,
-    0.081,
-    0.25,
+  // Two narrow ribs and a recessed enamel snap, baked into the shared mesh.
+  for (const z of [0.14, 0.153]) {
+    tint(
+      new T.TorusGeometry(0.089, 0.0024, 6, 32)
+        .scale(1, 0.89, 1)
+        .translate(0, -0.012, z),
+      0xffd98d,
+    );
+  }
+  tint(
+    new T.CylinderGeometry(0.021, 0.024, 0.006, 20).translate(
+      -0.024,
+      0.066,
+      0.183,
+    ),
+    0x124554,
   );
-  tint(snap, 0xffcd78);
+  tint(
+    new T.CylinderGeometry(0.017, 0.018, 0.006, 20).translate(
+      -0.024,
+      0.071,
+      0.183,
+    ),
+    0xffc15f,
+  );
+  tint(
+    new T.OctahedronGeometry(0.009)
+      .scale(1, 0.4, 1)
+      .translate(-0.024, 0.075, 0.183),
+    0x17485a,
+  );
   const geometry = mergeGeometries(pieces);
   return new T.Mesh(geometry, material);
 }
