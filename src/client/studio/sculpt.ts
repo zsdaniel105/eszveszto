@@ -596,24 +596,50 @@ export function garments(root: T.Group, index: number) {
   trim.build(root);
   return shirt;
 }
+// The fabric is batched with skin and trim. Preserve its baked shading on recolor.
+export function fabricTint(
+  geometry: T.BufferGeometry,
+  start: number,
+  count: number,
+) {
+  const colors = geometry.getAttribute("color");
+  const shade = Float32Array.from({ length: count }, (_, i) =>
+    colors.getX(start + i),
+  );
+  const previous = new T.Color(-1, -1, -1);
+  return (color: T.Color) => {
+    if (previous.equals(color)) return;
+    previous.copy(color);
+    for (let i = 0; i < count; i++) {
+      const v = shade[i];
+      colors.setXYZ(start + i, v * color.r, v * color.g, v * color.b);
+    }
+    colors.needsUpdate = true;
+  };
+}
 export function sleeve(parent: T.Group) {
   const arm = sculpt();
-  arm.add(
-    profile([
-      [0, -0.17],
-      [0.129, -0.16],
-      [0.139, 0.123],
-      [0.092, 0.256],
-      [0, 0.262],
-    ]),
-    "#fff1cb",
-  );
+  const fabric = profile([
+    [0, -0.17],
+    [0.129, -0.16],
+    [0.139, 0.123],
+    [0.092, 0.256],
+    [0, 0.262],
+  ]);
+  arm.add(fabric, "#ffffff");
   arm.add(new T.CylinderGeometry(0.158, 0.15, 0.074, 22), "#ffb247", 0, -0.135);
   arm.oval(0, -0.251, 0, 0.246, 0.244, 0.255, skin);
   for (const x of [-0.065, 0, 0.065])
     arm.oval(x, -0.325, 0.046, 0.092, 0.129, 0.152, skin);
   arm.oval(-0.1, -0.217, 0.06, 0.115, 0.15, 0.1, skin);
-  return arm.build(parent);
+  const mesh = arm.build(parent);
+  return Object.assign(mesh, {
+    dye: fabricTint(
+      mesh.geometry,
+      0,
+      fabric.index?.count ?? fabric.attributes.position.count,
+    ),
+  });
 }
 
 export function sneaker(root: T.Group, side: number) {
