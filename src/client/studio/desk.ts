@@ -269,6 +269,7 @@ export function createDesk(
     start = 0;
   return {
     press(i: number) {
+      top.press(i);
       pressed = i;
       start = performance.now();
     },
