@@ -1,3 +1,4 @@
+import { frameCast, wideShot } from "./broadcast";
 import { partySettings } from "./party";
 import { SABOTAGE_BALANCE } from "../../shared/sabotage";
 import { foreground } from "./chaos";
@@ -28,6 +29,8 @@ const world3d = world(),
   scene = world3d.scene;
 const camera = new T.PerspectiveCamera(72, 1, 0.07, 32);
 
+const director = new T.PerspectiveCamera(50, 1, 0.07, 32);
+let wide = false;
 const renderHands = createHands();
 renderer.autoClear = false;
 renderer.info.autoReset = false;
@@ -109,6 +112,7 @@ document.body.appendChild(toast);
 let timeout = 0;
 function warn(msg: string) {
   toast.textContent = msg;
+  pop(toast);
   clearTimeout(timeout);
   timeout = window.setTimeout(() => (toast.textContent = ""), 4000);
 }
@@ -221,6 +225,16 @@ function hintCard(label: string, lobby = false) {
   }
 }
 
+function pop(el: HTMLElement) {
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    el.animate(
+      [
+        { opacity: 0, transform: "translateY(-7px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 195, easing: "ease-out" },
+    );
+}
 function events(r: PublicRoom, now: number) {
   const g = r.game;
   if (!g || !["question", "sabotage-reveal"].includes(r.phase)) {
@@ -256,6 +270,7 @@ function events(r: PublicRoom, now: number) {
     player(a.targetId);
   if (feed.textContent !== text) {
     feed.replaceChildren();
+    pop(feed);
     const tag = document.createElement("strong");
     tag.textContent = messages[a.abilityId] + "!";
     feed.appendChild(tag);
@@ -621,6 +636,14 @@ function sync() {
     hintCard("");
     return true;
   }
+  if (wideShot(r, now)) {
+    wide = true;
+    frameCast(director, r, now, camera.aspect, bob.checked);
+    world3d.poses.set(id, social.pose());
+    world3d.update(r, id, now, 0);
+    hintCard("");
+    return true;
+  }
   if (r.game) {
     const station = seat(r, id);
     camera.position.set(station.x, 1.67, station.z);
@@ -651,7 +674,14 @@ function sync() {
         ? "Célpont · " + hovered.nickname
         : "Célozz egy játékosra · Vissza a pulton"
       : gamePanel.physical()
-        ? [desk.top.hint, active ? "Jobb klikk · középre" : "F · szabad nézet"]
+        ? [
+            desk.top.hint,
+            active
+              ? "Jobb klikk · középre"
+              : impact < 2800
+                ? "F · szabad nézet"
+                : "",
+          ]
             .filter(Boolean)
             .join("   ·   ")
         : "";
@@ -705,7 +735,8 @@ function sync() {
 }
 
 function draw() {
-  const offset = bob.checked
+  wide = false;
+  const cameraBob = bob.checked
     ? Math.sin(phase * 2) * 0.016 * stride - landing * 0.048
     : 0;
   renderer.info.reset();
@@ -713,13 +744,14 @@ function draw() {
 
   camera.position.set(
     player.x,
-    player.y + (social.seat() ? 1.15 : 1.58) + offset,
+    player.y + (social.seat() ? 1.15 : 1.58) + cameraBob,
     player.z,
   );
 
   matchSleeves(social.shirtColor);
   const seated = sync();
   if (
+    !wide &&
     seated &&
     room?.game &&
     room.phase !== "final-results" &&
@@ -736,15 +768,20 @@ function draw() {
       gamePanel.choices,
       room.game,
       id,
+      social.shirtColor,
+      room.phase === "results",
     );
     if (gamePanel.physical()) {
       aimDesk();
       desk.top.drag();
     }
   } else desk.hide();
-  renderer.render(scene, camera);
+  if (wide) dot.hidden = true;
+  else dot.hidden = !active;
+  renderer.render(scene, wide ? director : camera);
   if (seated) {
     if (
+      !wide &&
       room?.game &&
       room.phase !== "final-results" &&
       performance.now() - opened >= 850
