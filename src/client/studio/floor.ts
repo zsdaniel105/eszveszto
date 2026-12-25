@@ -10,10 +10,29 @@ export function floor(blocks = platforms) {
   ctx.translate(512, 448);
   ctx.fillStyle = "#294457";
   ctx.fillRect(-512, -448, 1024, 896);
-  ctx.fillStyle = "#973652";
+  // A low contrast, woven diamond repeat around the runner.
+  ctx.strokeStyle = "#54859447";
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  for (let x = -1024; x <= 1024; x += 64)
+    for (const d of [-1, 1]) {
+      ctx.moveTo(x, -448);
+      ctx.lineTo(x + 896 * d, 448);
+    }
+  ctx.stroke();
+  const carpet = ctx.createLinearGradient(-160, 0, 160, 0);
+  carpet.addColorStop(0, "#69283f");
+  carpet.addColorStop(0.24, "#a33a53");
+  carpet.addColorStop(0.76, "#a33a53");
+  carpet.addColorStop(1, "#69283f");
+  ctx.fillStyle = carpet;
   ctx.fillRect(-160, -320, 320, 768);
   ctx.fillStyle = "#ffbb56";
   for (const side of [-1, 1]) ctx.fillRect(side * 152 - 2, -320, 4, 768);
+  for (const side of [-1, 1]) {
+    ctx.fillRect(side * 143, -320, 1.5, 768);
+    for (let i = -306; i < 448; i += 24) ctx.fillRect(side * 132, -2 + i, 4, 4);
+  }
   ctx.fillStyle = "#d76b69";
   for (let i = 0; i < 6; i++) {
     ctx.save();
@@ -22,16 +41,19 @@ export function floor(blocks = platforms) {
     ctx.fillRect(-14, -14, 28, 28);
     ctx.restore();
   }
-  ctx.shadowBlur = 22;
-  ctx.shadowColor = "#110c23";
-  ctx.fillStyle = "#19112b";
-  for (const p of blocks)
-    ctx.fillRect(
-      (p.x - p.w / 2) * 64,
-      (p.z - p.d / 2) * 64,
-      p.w * 64,
-      p.d * 64,
-    );
+  // Bake oval contact shadows, with an extra soft falloff around each foot.
+  for (const p of blocks) {
+    ctx.save();
+    ctx.translate(p.x * 64, p.z * 64);
+    ctx.scale(p.w * 48 + 10, p.d * 48 + 10);
+    const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fade.addColorStop(0, "#110922db");
+    fade.addColorStop(0.54, "#11092288");
+    fade.addColorStop(1, "#11092200");
+    ctx.fillStyle = fade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
   const pixels = ctx.getImageData(0, 0, 1024, 896);
   for (let i = 0; i < pixels.data.length; i += 4) {
     const noise = Math.random() * 16 - 8;
