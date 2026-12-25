@@ -60,6 +60,8 @@ export function avatar(parent: T.Group, index: number) {
       palette[style >> 6] ?? characterById(p.character).color,
     );
 
+    cloth.color.copy(shirt.material.color);
+    for (const { arm } of sides) arm.dye(cloth.color);
     const result = g?.result?.players.find((a) => a.playerId === p.id);
     const emote = alarmed
       ? 8
