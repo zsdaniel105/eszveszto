@@ -1,3 +1,4 @@
+import { drawBrand } from "./brand";
 import * as T from "three";
 import type { PublicRoom } from "../../shared/game";
 import { sculpt } from "./sculpt";
@@ -52,14 +53,16 @@ export function furnish(stage: T.Group) {
   b.fillStyle = "#301e34";
   b.fillRect(0, 0, 768, 220);
   b.textAlign = "center";
-  b.fillStyle = "#ffda98";
-  b.font = "italic 1000 100px sans-serif";
-  b.shadowBlur = 16;
-  b.shadowColor = "#f98e50";
-  b.fillText("ÉSZVESZTŐ", 384, 118, 714);
+  drawBrand(b, 768, 150);
   b.font = "bold 46px sans-serif";
   b.fillStyle = "#ff886d";
   b.fillText("●   ON AIR", 384, 188);
+  const lenses = new T.InstancedMesh(
+    new T.CylinderGeometry(0.29, 0.29, 0.026, 20).rotateX(-0.76),
+    new T.MeshBasicMaterial({ color: 0xffe0a5 }),
+    8,
+  );
+  stage.add(lenses);
   const crowd: T.Group[] = [],
     cams: T.Group[] = [];
   for (let i = 0; i < 4; i++) {
@@ -123,7 +126,7 @@ export function furnish(stage: T.Group) {
     frame.position.copy(sign.position);
     frame.position.z -= 0.08;
     bay.add(frame);
-    const kit = sculpt();
+    const kit = sculpt(true);
     kit.add(
       new T.CylinderGeometry(0.072, 0.063, 0.19, 12),
       "#f8be68",
@@ -155,9 +158,15 @@ export function furnish(stage: T.Group) {
     for (const s of [-1, 1]) {
       const light = new T.CylinderGeometry(0.29, 0.35, 0.55, 12).rotateX(-0.76);
       kit.add(light, "#282035", s * 1.37, 4.96, -5.7);
+      lenses.setMatrixAt(
+        i * 2 + (s > 0 ? 1 : 0),
+        new T.Matrix4()
+          .makeTranslation(s * 1.37, 4.75, -5.5)
+          .premultiply(new T.Matrix4().makeRotationY(bay.rotation.y)),
+      );
       kit.add(
-        new T.CylinderGeometry(0.29, 0.29, 0.025, 12).rotateX(-0.76),
-        "#fff3bc",
+        new T.TorusGeometry(0.312, 0.019, 6, 24).rotateX(0.81),
+        "#d49055",
         s * 1.37,
         4.75,
         -5.5,
@@ -222,11 +231,17 @@ export function furnish(stage: T.Group) {
   );
   carpet.rotation.x = -Math.PI / 2;
   carpet.position.y = 0.001;
+  carpet.receiveShadow = true;
   stage.add(carpet);
   let last = "";
   return (r: PublicRoom, now: number) => {
     const g = r.game;
     if (!g) return;
+    const hurry =
+      r.phase === "question" && g.deadline !== null && g.deadline - now < 3000;
+    lenses.material.color.setHex(
+      hurry ? 0xff994e : g.isFinale ? 0xffce74 : 0xffebbd,
+    );
     const key = g.ranking
       .map((p) => [p.rank, p.nickname, p.score].join("/"))
       .join("|");
