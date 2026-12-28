@@ -54,9 +54,36 @@ export function floor(blocks = platforms) {
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   }
+  // Edge occlusion and the two warm pools at the reception and entrance.
+  for (const [x, y, w, h] of [
+    [-314, -125, 195, 135],
+    [0, -391, 194, 128],
+    [405, -331, 133, 94],
+  ]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(w, h);
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    pool.addColorStop(0, "#ffb96e42");
+    pool.addColorStop(1, "#ffbd7200");
+    ctx.fillStyle = pool;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  for (let edge = 0; edge < 4; edge++) {
+    ctx.save();
+    ctx.rotate((edge * Math.PI) / 2);
+    const length = edge % 2 ? 512 : 448;
+    const shade = ctx.createLinearGradient(0, -length, 0, 84 - length);
+    shade.addColorStop(0, "#170d24bc");
+    shade.addColorStop(1, "#170d2400");
+    ctx.fillStyle = shade;
+    ctx.fillRect(-512, -length, 1024, 84);
+    ctx.restore();
+  }
   const pixels = ctx.getImageData(0, 0, 1024, 896);
   for (let i = 0; i < pixels.data.length; i += 4) {
-    const noise = Math.random() * 16 - 8;
+    const noise = Math.random() * 13 - 6.5 + (i % 8 ? 1.4 : -1.4);
     for (let j = 0; j < 3; j++) pixels.data[i + j] += noise;
   }
   ctx.putImageData(pixels, 0, 0);
@@ -67,6 +94,7 @@ export function floor(blocks = platforms) {
     new T.PlaneGeometry(16, 14),
     new T.MeshLambertMaterial({ map }),
   );
+  mesh.receiveShadow = true;
   mesh.rotation.x = -Math.PI / 2;
   return mesh;
 }
