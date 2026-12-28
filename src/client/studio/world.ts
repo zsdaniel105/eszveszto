@@ -1,3 +1,5 @@
+import { scenery } from "./scenery";
+import { lighting } from "./lighting";
 import { broadcast, wideShot } from "./broadcast";
 import { entrance } from "./entrance";
 import { furnishLobby } from "./furniture";
@@ -117,9 +119,9 @@ export function world() {
     fixed = new T.Group(),
     lobby = new T.Group(),
     stage = new T.Group();
-  scene.add(lobby, stage, new T.HemisphereLight(0xffefed, 0x95789f, 1.62));
+  scene.add(lobby, stage, new T.HemisphereLight(0xfff3df, 0x987ba2, 1.39));
   const key = new T.DirectionalLight(0xffe5ce, 1.93);
-  key.position.set(4, 7, 4);
+
   scene.add(key);
   stage.visible = false;
   lobby.add(floor(obstacles));
@@ -147,7 +149,7 @@ export function world() {
       );
   }
   box(0, 4.75, -7, 4, 2.5, 0.2, dark);
-  sign(lobby, 0, 4.8, -6.49, 5.7, 1.1)("ÉSZVESZTŐ");
+  scenery(lobby);
   const ready = sign(lobby, 0, 3.85, -6.36, 3, 0.54);
   scene.background = new T.Color("#ffdf94");
   const gate = entrance(lobby);
@@ -385,6 +387,13 @@ export function world() {
     const chair = new T.Group();
     group.add(chair);
     chair.add(seatShell.clone());
+    group.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+
     const tag = new T.Group();
     group.add(tag);
     const label = sign(tag, 0, 2.64, 0, 1.465, 0.295);
@@ -411,10 +420,12 @@ export function world() {
       effect,
     };
   });
+  const rig = lighting(scene, lobby, stage, key);
   const actors = slots.map((s) => s.group);
   const lights = broadcast(stage, key);
   return {
     scene,
+    quality: rig.quality,
     reflect,
     poses,
     target(r: PublicRoom, camera: T.Camera, x: number, y: number) {
@@ -455,6 +466,7 @@ export function world() {
       slots.forEach((s) => (s.group.visible = false));
       key.color.setHex(0xffe5ce);
       key.intensity = 1.93;
+      rig.contacts(actors);
       gate();
       ready("READY");
     },
@@ -657,6 +669,7 @@ export function world() {
         },
       );
       lights(r, now, wide, actors);
+      rig.contacts(actors);
     },
   };
 }
