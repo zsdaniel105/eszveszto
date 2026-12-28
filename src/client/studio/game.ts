@@ -1,3 +1,4 @@
+import { brandCanvas } from "./brand";
 import { frameCast, wideShot } from "./broadcast";
 import { partySettings } from "./party";
 import { SABOTAGE_BALANCE } from "../../shared/sabotage";
@@ -43,10 +44,10 @@ const gpu = debug
 const player = new Player();
 const root = document.querySelector("#root")!;
 root.innerHTML = `<aside aria-label="Játékmenü">
-<header><span aria-hidden="true">?</span><h1>Észvesztő</h1></header>
+<header><h1 aria-label="Észvesztő"></h1></header>
 <nav aria-label="Menüpontok"><button aria-controls="roomPage">Szoba</button><button aria-controls="controlPage">Irányítás</button><button aria-controls="videoPage">Grafika</button></nav>
 <section id="roomPage">
-<div id="setup"><label>Név<input id="nick" maxlength="20"></label><label>Szobakód<input id="code" maxlength="7" placeholder="Üres = új szoba"></label><button id="join">Szoba nyitása / belépés</button><button id="resume" hidden>Visszacsatlakozás</button></div>
+<div id="setup"><label>Játékosnév<input id="nick" maxlength="20" placeholder="Beceneved"></label><label>Szobakód<input id="code" maxlength="7" placeholder="Kód megadása"></label><small>Új szobához hagyd üresen a kódot.</small><button id="join">Szoba nyitása</button><button id="resume" hidden>Visszacsatlakozás</button></div>
 <div id="settings" hidden><h2>Partibeállítások</h2><label>Kérdések<select id="count"><option>6</option><option>12</option><option>18</option></select></label><label>Nehézség<select id="difficulty"><option value="easy">Könnyed</option><option value="normal">Normál</option><option value="hard">Nehéz</option></select></label><button id="save">Beállítások mentése</button></div>
 </section>
 <section id="controlPage" hidden>
@@ -68,6 +69,9 @@ root.innerHTML = `<aside aria-label="Játékmenü">
 <footer><button id="leave" hidden>Kilépés a szobából</button><a href="/">Vissza a kvízhez</a></footer></aside><output hidden></output><i hidden></i>`;
 root.insertBefore(canvas, root.firstChild);
 const menu = document.querySelector("aside")!;
+menu.querySelector("h1")!.appendChild(brandCanvas());
+const welcome = new T.PerspectiveCamera(62, 1, 0.07, 32);
+welcome.position.set(1.76, 1.74, 1.76);
 const start = document.querySelector<HTMLButtonElement>("#start")!;
 const quality = document.getElementById(
   "quality",
@@ -337,8 +341,12 @@ const invitation = new URLSearchParams(location.search)
 if (invitation && CODE_PATTERN.test(invitation)) {
   input("code").value = invitation;
   join.textContent = "Csatlakozás · " + invitation;
-  input("code").oninput = () => (join.textContent = "Szoba nyitása / belépés");
 }
+input("code").oninput = () => {
+  join.textContent = input("code").value.trim()
+    ? "Csatlakozás"
+    : "Szoba nyitása";
+};
 const feedback = tools.querySelector("small")!;
 const fallback = tools.querySelector("input")!;
 async function copyRoom(url: boolean) {
@@ -778,6 +786,13 @@ function draw() {
   } else desk.hide();
   if (wide) dot.hidden = true;
   else dot.hidden = !active;
+  if (!room) {
+    welcome.aspect = camera.aspect;
+    welcome.rotation.set(0.102, camera.aspect > 1.23 ? 0.515 : 0.22, 0);
+    welcome.updateProjectionMatrix();
+    renderer.render(scene, welcome);
+    return;
+  }
   renderer.render(scene, wide ? director : camera);
   if (seated) {
     if (
@@ -805,6 +820,9 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   const scale = Number(quality.value);
+  renderer.shadowMap.enabled = scale > 1;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  world3d.quality(scale);
 
   const budget =
     scale === 1 && /basic render|swiftshader|llvmpipe/i.test(gpu)
