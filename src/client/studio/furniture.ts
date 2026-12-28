@@ -4,7 +4,7 @@ import { sculpt } from "./sculpt";
 
 // One static batch. Keep the interactive screens, seat and counters at their original anchors.
 export function furnishLobby(lobby: T.Group) {
-  const set = sculpt();
+  const set = sculpt(true);
   const brass = "#f9b759",
     ink = "#252039",
     cream = "#ffe5b6",
@@ -245,5 +245,40 @@ export function furnishLobby(lobby: T.Group) {
       0.016,
       i % 2 ? cream : teal,
     );
-  set.build(lobby);
+  // Keyboard and three tiny status lamps sit on the reception counter.
+  pad(-5, 1.161, -1.43, 0.81, 0.05, 0.19, 0.021, ink);
+  for (let j = 0; j < 9; j++)
+    for (let k = 0; k < 2; k++)
+      set.add(
+        new T.BoxGeometry(0.068, 0.027, 0.052),
+        j === 8 ? brass : cream,
+        -5.34 + j * 0.085,
+        1.192,
+        -1.47 + k * 0.075,
+      );
+  for (let i = 0; i < 3; i++)
+    set.oval(
+      -5.27 + 0.093 * i,
+      1.2,
+      -1.599,
+      0.045,
+      0.045,
+      0.018,
+      [brass, "#a9ffcf", wine][i],
+    );
+  for (const side of [-1, 1]) {
+    const z = side * 1.385;
+    set.add(
+      new RoundedBoxGeometry(0.358, 0.575, 0.581, 2, 0.147)
+        .rotateZ(-0.21)
+        .rotateX(0.24 * side),
+      side < 0 ? brass : teal,
+      6.99,
+      1.118,
+      z,
+    );
+    set.oval(6.805, 1.12, z, 0.046, 0.076, 0.076, cream);
+  }
+  const furniture = set.build(lobby);
+  furniture.receiveShadow = furniture.castShadow = true;
 }
