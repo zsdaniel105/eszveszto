@@ -1,3 +1,4 @@
+import { finishUV, swatch, furnishingMaterial } from "./finishes";
 import { badge, expression } from "./dial";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -27,7 +28,7 @@ export function seat(room: PublicRoom, id: string) {
 }
 
 export function buildClub(stage: T.Group) {
-  // Bake the static decor into two batches. No dynamic shadow maps.
+  // Keep scenery and light strips in two batches.
   const show = furnish(stage);
   const batches: T.BufferGeometry[][] = [[], []];
   const pivot = new T.Object3D();
@@ -41,6 +42,7 @@ export function buildClub(stage: T.Group) {
     tilt = 0,
   ) {
     const g = shape.index ? shape.toNonIndexed() : shape;
+    if (!lit) finishUV(g, swatch(color));
     g.rotateZ(tilt).translate(x, y, z);
     pivot.updateMatrix();
     g.applyMatrix4(pivot.matrix);
@@ -103,6 +105,21 @@ export function buildClub(stage: T.Group) {
     pivot.rotation.y = (i * Math.PI) / 16;
     box(0, 2.96, -8.03, 1.61, 6, 0.22, 0x422b42, 0.045);
     box(0, 0.55, -7.86, 1.59, 1.1, 0.16, wood);
+    if (i % 2 === 1) {
+      for (const side of [-1, 1]) {
+        box(side * 0.687, 3.26, -7.89, 0.035, 3.89, 0.05, 0x925948);
+        box(side * 0.386, 5.17, -7.89, 0.57, 0.035, 0.04, 0x925948);
+      }
+      paint(
+        new T.OctahedronGeometry(0.135).scale(1, 0.57, 0.4),
+        0,
+        5.17,
+        -7.86,
+        0xd8974c,
+      );
+    }
+    box(0, 5.33, -7.83, 1.584, 0.07, 0.1, wood);
+    box(0, 5.246, -7.82, 1.584, 0.026, 0.1, 0xd8974c);
     box(0, 5.54, -7.87, 1.6, 0.12, 0.15, cream, 0, true);
     if (i % 4 === 0)
       for (let j = -3; j <= 3; j++)
@@ -142,6 +159,16 @@ export function buildClub(stage: T.Group) {
           1.361,
           -6.953,
           0x792940,
+        );
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 2; i++)
+        paint(
+          new T.SphereGeometry(0.039, 8, 6).scale(1, 0.9, 0.5),
+          side * (0.9 + i * 0.2),
+          0.994,
+          -6.699,
+          0x693046,
         );
     }
     pivot.rotation.y += 0.38;
@@ -197,12 +224,11 @@ export function buildClub(stage: T.Group) {
     display.add(bevel);
   }
   display.position.y = 1.595;
-  const decor = new T.MeshLambertMaterial({ vertexColors: true });
+  const decor = furnishingMaterial.clone();
   const strips = new T.MeshBasicMaterial({ vertexColors: true });
-  stage.add(
-    new T.Mesh(mergeGeometries(batches[0]), decor),
-    new T.Mesh(mergeGeometries(batches[1]), strips),
-  );
+  const walls = new T.Mesh(mergeGeometries(batches[0]), decor);
+  walls.receiveShadow = true;
+  stage.add(walls, new T.Mesh(mergeGeometries(batches[1]), strips));
   const track = new T.MeshBasicMaterial({ color: 0x95ebd8 });
   const rails = Array.from({ length: 4 }, (_, i) => {
     const guide = new T.Group();
