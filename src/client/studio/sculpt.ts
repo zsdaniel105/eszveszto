@@ -1,3 +1,4 @@
+import { finishUV, swatch, knit, furnishingMaterial } from "./finishes";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -19,9 +20,14 @@ export function strand(path: [number, number, number][], radius: number) {
     6,
   );
 }
-const cloth = new T.MeshLambertMaterial({ vertexColors: true });
+const cloth = new T.MeshPhongMaterial({
+  vertexColors: true,
+  shininess: 22,
+  specular: 0x15131b,
+});
+const jersey = knit();
 // Group rigid details into a single draw call, leaving joints free to animate.
-export function sculpt() {
+export function sculpt(patterned = false) {
   const parts: T.BufferGeometry[] = [];
   function add(
     geo: T.BufferGeometry,
@@ -32,6 +38,7 @@ export function sculpt() {
     roll = 0,
   ) {
     const g = geo.index ? geo.toNonIndexed() : geo;
+    if (patterned) finishUV(g, swatch(parseInt(hex.slice(1), 16)));
     g.rotateZ(roll).translate(x, y, z);
     const tint = new T.Color(hex),
       data = new Float32Array(g.attributes.position.count * 3);
@@ -60,7 +67,10 @@ export function sculpt() {
     add(strand(path, radius), c);
   }
   function build(group: T.Object3D) {
-    const m = new T.Mesh(mergeGeometries(parts), cloth);
+    const m = new T.Mesh(
+      mergeGeometries(parts),
+      patterned ? furnishingMaterial : cloth,
+    );
     group.add(m);
     return m;
   }
@@ -158,6 +168,15 @@ export function portrait(root: T.Group, index: number) {
       s * 0.16,
       0.045,
       0.462,
+    );
+    glasses.line(
+      [
+        [s * 0.096, 0.157, 0.478],
+        [s * 0.119, 0.171, 0.479],
+        [s * 0.148, 0.177, 0.479],
+      ],
+      0.007,
+      "#ffcb8b",
     );
     glasses.line(
       [
@@ -340,6 +359,18 @@ export function portrait(root: T.Group, index: number) {
       0.008,
       "#46aba0",
     );
+  // Rounded peak piping with a contrast seam.
+  hat.line(
+    [
+      [-0.374, 0.19, 0.556],
+      [-0.21, 0.205, 0.653],
+      [0, 0.218, 0.688],
+      [0.21, 0.205, 0.653],
+      [0.374, 0.19, 0.556],
+    ],
+    0.009,
+    "#4bb49b",
+  );
   const top = sculpt();
   top.add(
     hatShell([
@@ -405,7 +436,8 @@ export function portrait(root: T.Group, index: number) {
   const happy = sculpt();
   const eyes = [-1, 1].map((s) => {
     const eye = sculpt();
-    eye.oval(0, 0, 0, 0.107, 0.147, 0.069, "#241b2d");
+    eye.oval(0, 0, 0, 0.112, 0.152, 0.069, "#35223a");
+    eye.oval(0, 0.008, 0.014, 0.096, 0.126, 0.05, "#19172d");
     eye.oval(-0.014, 0.027, 0.033, 0.034, 0.038, 0.012, "#fff9e1");
     eye.oval(0.017, -0.028, 0.028, 0.012, 0.012, 0.01, "#e1ab83");
     const m = eye.build(face);
@@ -472,6 +504,7 @@ export function portrait(root: T.Group, index: number) {
       e.position.z = 0.443 - e.position.x ** 2;
       e.scale.y = emote === 8 ? 1.46 : Math.sin(t * 0.32) > 0.993 ? 0.09 : 1;
     });
+    smile.rotation.z = emote === 5 ? Math.PI + 0.13 : 0.095;
     smile.scale.x = emote === 8 ? 0.64 : 1;
     smile.scale.y =
       emote === 8
@@ -479,7 +512,7 @@ export function portrait(root: T.Group, index: number) {
         : emote === 3 || emote === 4
           ? 1.25
           : emote === 5
-            ? 0.15
+            ? 0.25
             : 0.78;
     face.rotation.set(
       emote === 5 ? 0.4 : 0.038 * Math.sin(t),
@@ -503,8 +536,22 @@ export function garments(root: T.Group, index: number) {
       ],
       0.87,
     ),
-    new T.MeshLambertMaterial(),
+    new T.MeshLambertMaterial({ map: jersey }),
   );
+  // Tuck the fabric at the waist, leaving the zip and pocket clear.
+  const v = shirt.geometry.attributes.position;
+  for (let i = 0; i < v.count; i++) {
+    const a = Math.atan2(v.getX(i), v.getZ(i)),
+      y = v.getY(i);
+    const fold =
+      0.021 *
+      Math.cos(9 * a + 3 * y) *
+      Math.exp(-(((y + 0.224) / 0.11) ** 2)) *
+      Math.min(1, Math.abs(a) * 2);
+    v.setX(i, v.getX(i) * (1 + fold));
+    v.setZ(i, v.getZ(i) * (1 + fold));
+  }
+  shirt.geometry.computeVertexNormals();
   shirt.position.y = 0.85;
   root.add(shirt);
   const trim = sculpt();
@@ -596,6 +643,25 @@ export function garments(root: T.Group, index: number) {
     );
     trim.oval(side * 0.089, 1.066, 0.323, 0.05, 0.052, 0.02, "#d68c49");
   }
+  // Enamel team badge and a double stitched hem.
+  const pin = new T.CylinderGeometry(0.053, 0.053, 0.019, 20)
+    .rotateX(Math.PI / 2)
+    .rotateY(-0.56);
+  trim.add(pin, "#ffbe59", -0.204, 0.939, 0.274);
+  trim.oval(-0.21, 0.94, 0.284, 0.054, 0.052, 0.023, "#274457");
+  for (const side of [-1, 1])
+    for (let k = 0; k < 5; k++) {
+      const a = 0.22 + k * 0.121;
+      trim.oval(
+        side * 0.349 * Math.sin(a),
+        0.55,
+        0.308 * Math.cos(a),
+        0.022,
+        0.009,
+        0.012,
+        "#8293a7",
+      );
+    }
   trim.build(root);
   return shirt;
 }
@@ -702,6 +768,25 @@ export function sneaker(root: T.Group, side: number) {
     0,
     -0.125,
     -0.155,
+  );
+  for (let j = 0; j < 3; j++)
+    leg.oval(
+      side * 0.149,
+      -0.183,
+      0.011 + j * 0.048,
+      0.016,
+      0.012,
+      0.024,
+      "#bf7758",
+    );
+  leg.line(
+    [
+      [-0.098, -0.094, 0.253],
+      [0, -0.084, 0.269],
+      [0.098, -0.094, 0.253],
+    ],
+    0.009,
+    "#edb582",
   );
   const shoe = leg.build(root);
   shoe.position.x = side * 0.174;
