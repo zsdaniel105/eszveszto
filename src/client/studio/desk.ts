@@ -194,7 +194,7 @@ export function createDesk(
           ctx.beginPath();
           ctx.roundRect(0, 0, width, height, 22);
           ctx.fill();
-          ctx.strokeStyle = "#579194";
+          ctx.strokeStyle = width === 180 ? "#f3bc71" : "#64978e";
           ctx.lineWidth = 4;
           ctx.stroke();
         }
@@ -202,7 +202,7 @@ export function createDesk(
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         if (width === 960) {
-          ctx.font = "bold 54px sans-serif";
+          ctx.font = "800 50px system-ui, sans-serif";
           ctx.fillStyle = "#a1f5df";
           ctx.fillText(value, 480, 42, 894);
           tex.needsUpdate = true;
@@ -215,9 +215,9 @@ export function createDesk(
           lines[lines.length - 1] += (lines.at(-1) ? " " : "") + word;
         }
         ctx.font =
-          "bold " +
-          Math.min(width === 220 ? 148 : 70, (height * 0.87) / lines.length) +
-          "px sans-serif";
+          "800 " +
+          Math.min(width === 220 ? 139 : 66, (height * 0.83) / lines.length) +
+          "px system-ui, sans-serif";
         lines.forEach((line, i) =>
           ctx.fillText(
             line,
@@ -234,6 +234,8 @@ export function createDesk(
     const x = (i - 1.5) * 0.43;
 
     const key = block(x, -0.88, 0.17, 0.378, 0.198, 0.078, 0xffae3b);
+    key.material.shininess = 46;
+    key.material.specular.setHex(0x68553a);
     // Inset finger grips follow the key through swaps and presses.
     const grips = sculpt();
     for (const side of [-1, 1])
